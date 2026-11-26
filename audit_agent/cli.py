@@ -12,13 +12,38 @@ from .protocol import load_official_tool, write_rows
 from .rules import RuleMemory
 
 
-DEFAULT_PROTOCOL_DIR = Path(__file__).resolve().parent.parent / "02_协议与评分" / "校验工具"
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def load_env_file(path):
+    """读取 .env，只填充尚未设置的环境变量。"""
+    if not path.is_file():
+        return
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].lstrip()
+        key, separator, value = line.partition("=")
+        key = key.strip()
+        if not separator or not key or key in os.environ:
+            continue
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+            value = value[1:-1]
+        os.environ[key] = value
+
+
+load_env_file(ROOT / ".env")
+PACK_DIR = Path(os.environ.get("O2_PACK") or ROOT / "O2_AI商品审核官_资料包")
+DEFAULT_PROTOCOL_DIR = PACK_DIR / "02_协议与评分" / "校验工具"
 
 
 def make_client(policy, events):
     key = os.environ.get("OPENAI_API_KEY")
     if not key or not key.strip():
-        raise ValueError("请先在运行环境设置 OPENAI_API_KEY")
+        raise ValueError("请在 .env 或运行环境设置 OPENAI_API_KEY")
     return QwenClient(key.strip(), events, ocr_prompt=policy["prompts"]["ocr_transcription"],
                       rule_prompt=policy["prompts"]["rule_analysis"])
 

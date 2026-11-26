@@ -1,6 +1,6 @@
 # O2 商品审核 Agent
 
-从资料包根目录运行 `python3 -m audit_agent`。Agent 使用 Python 3.10+ 标准库，在 Linux 上用文件锁共享规则缓存。官方资料位于根目录的 `01_规则包` 至 `04_最小对接样例`，官方校验代码由 Agent 只读加载。单独检出项目代码时，可用环境变量 `O2_PROTOCOL_DIR` 指向另行取得的 `02_协议与评分/校验工具`。
+从仓库根目录运行 `python3 -m audit_agent`。Agent 使用 Python 3.10+ 标准库，在 Linux 上用文件锁共享规则缓存。官方资料整包放在仓库根目录的 `O2_AI商品审核官_资料包/`，默认加载其中的 `02_协议与评分/校验工具`；也可以用 `O2_PACK` 指向其他资料包目录，或用 `O2_PROTOCOL_DIR` 单独指定校验工具。
 
 | 文件 | 职责 |
 | --- | --- |
@@ -16,17 +16,19 @@
 默认 `build` 离线构建规则产物。构建时可用 `--model` 覆盖配置，配置中没有模型时使用 `qwen3.7-flash`。
 
 ```bash
+export O2_PACK="$PWD/O2_AI商品审核官_资料包"
+
 python3 -m audit_agent build \
-  --rules '04_最小对接样例/rules.jsonl' \
-  --config '04_最小对接样例/config.json' \
+  --rules "$O2_PACK/04_最小对接样例/rules.jsonl" \
+  --config "$O2_PACK/04_最小对接样例/config.json" \
   --out result/build-flash
 ```
 
-在运行环境设置 `OPENAI_API_KEY` 后执行审核。`OPENAI_BASE_URL` 和 `QWEN_OCR_BASE_URL` 可覆盖默认千问网关。审核结果旁会生成 `.trace.jsonl` 与 `.memory.jsonl`，记录模型响应与实际分流、回退和用量。每次运行使用新的输出路径。
+在 `.env` 或运行环境设置 `OPENAI_API_KEY` 后执行审核。`.env` 位于仓库根目录，已被 `.gitignore` 排除，启动时自动读取；已存在的环境变量优先。`OPENAI_BASE_URL` 和 `QWEN_OCR_BASE_URL` 可覆盖默认千问网关。审核结果旁会生成 `.trace.jsonl` 与 `.memory.jsonl`，记录模型响应与实际分流、回退和用量。每次运行使用新的输出路径。
 
 ```bash
 python3 -m audit_agent infer \
-  --input '03_公开开发集/inputs/audit_inputs.jsonl' \
+  --input "$O2_PACK/03_公开开发集/inputs/audit_inputs.jsonl" \
   --artifacts result/build-flash \
   --out result/predictions.jsonl
 ```

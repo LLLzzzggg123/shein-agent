@@ -4,6 +4,8 @@
 
 ## 官方资料与自研代码
 
+官方资料整包位于 `O2_AI商品审核官_资料包/`，下表路径相对该目录。
+
 | 来源 | 内容 |
 | --- | --- |
 | 官方 `01_规则包/` | 业务规则原文、总则、规则版本和补充说明 |
@@ -13,7 +15,7 @@
 | 自研 [`audit_agent/`](audit_agent/) | 独立审核入口、版本化构建、规则记忆、OCR 分流与回退、证据回填及日志 |
 | 自研实验 | 基线复跑、原图与 OCR 对照、提示词与分流迭代、重构后复测，汇总见下文 |
 
-官方资料从赛事官网下载并在本地使用。按官网规则，自研代码和方案可在赛事结束后公开。原资料包的 README 在本地存为 `官方资料包说明.md`。`.gitignore` 排除了官方资料、本地详细实验日志、模型权重、凭据和运行产物。[赛事规则「数据与保密」](https://careers.shein.cn/ai-challenge)
+官方资料从赛事官网下载并整包解压在仓库根目录的 `O2_AI商品审核官_资料包/`，包内 README 原样保留，Agent 默认从该目录读取规则和校验工具。按官网规则，自研代码和方案可在赛事结束后公开。`.gitignore` 排除了整个官方资料包、压缩包、本地详细实验日志、模型权重、凭据和运行产物。[赛事规则「数据与保密」](https://careers.shein.cn/ai-challenge)
 
 ## Agent 的文件调用链
 
@@ -52,11 +54,11 @@ python3 -m audit_agent
 
 ## 本地运行
 
-需要 Linux、Python 3.10+、官方 O2 资料包和千问 API 密钥。将密钥设为环境变量 `OPENAI_API_KEY`，再从本仓库根目录运行。`O2_PACK` 指向你本地解压的官方资料包。
+需要 Linux、Python 3.10+、官方 O2 资料包和千问 API 密钥。将密钥写入仓库根目录的 `.env`（已被 `.gitignore` 排除），或设为环境变量 `OPENAI_API_KEY`；程序启动时会自动读取 `.env`，已存在的环境变量优先。`O2_PACK` 指向本地解压的官方资料包；默认使用仓库根目录的 `O2_AI商品审核官_资料包/`。
 
 ```bash
-O2_PACK=/path/to/o2-official-materials
-export O2_PROTOCOL_DIR="$O2_PACK/02_协议与评分/校验工具"
+# 在 .env 中填写 OPENAI_API_KEY 后运行
+export O2_PACK="$PWD/O2_AI商品审核官_资料包"
 
 mkdir -p result
 run_dir=$(mktemp -d result/flash-XXXXXX)
