@@ -4,6 +4,8 @@
 
 ## 官方资料与自研代码
 
+官方资料整包位于 `O2_AI商品审核官_资料包/`，下表路径相对该目录。
+
 | 来源 | 内容 |
 | --- | --- |
 | 官方 `01_规则包/` | 业务规则原文、总则、规则版本和补充说明 |
@@ -13,7 +15,7 @@
 | 自研 [`audit_agent/`](audit_agent/) | 独立审核入口、版本化构建、规则记忆、OCR 分流与回退、证据回填及日志 |
 | 自研实验 | 基线复跑、原图与 OCR 对照、提示词与分流迭代、重构后复测，汇总见下文 |
 
-官方资料从赛事官网下载并在本地使用。按官网规则，自研代码和方案可在赛事结束后公开。原资料包的 README 在本地存为 `官方资料包说明.md`。`.gitignore` 排除了官方资料、本地详细实验日志、模型权重、凭据和运行产物。[赛事规则「数据与保密」](https://careers.shein.cn/ai-challenge)
+官方资料从赛事官网下载并整包解压在仓库根目录的 `O2_AI商品审核官_资料包/`，包内 README 原样保留，Agent 默认从该目录读取规则和校验工具。按官网规则，自研代码和方案可在赛事结束后公开。`.gitignore` 排除了整个官方资料包、压缩包、本地详细实验日志、模型权重、凭据和运行产物。[赛事规则「数据与保密」](https://careers.shein.cn/ai-challenge)
 
 ## Agent 的文件调用链
 
@@ -31,7 +33,26 @@ python3 -m audit_agent
 
 `build` 默认离线，把规则、模型配置和提示词写入版本化产物。加 `--compile-plans` 可以预先解读规则并将结果一并固化。`infer` 按任务指定的规则编号和版本读取产物。没有预编译解读时，`rules.py` 按规则版本、正文、提示词和模型缓存证据要求，同一规则版本可跨商品复用。
 
-默认分流只对明确需要文字证据的规则先做 OCR。必须看图或材料版式未确定时直接传原图。OCR 文字不足以完成审核时回退原图。模型用材料序号引用证据，程序负责回填真实 ID 和源页码。输出包括 `predictions.jsonl`、审核轨迹和 API 用量日志。[Agent 运行说明](audit_agent/README.md)
+默认分流只对明确需要文字证据的规则先做 OCR。必须看图或材料版式未确定时直接传原图。OCR 文字不足以完成审核时回退原图。模型用材料序号引用证据，程序负责回填真实 ID 和源页码。输出包括 `predictions.jsonl`、审核轨迹、规则缓存事件和 API 用量报告。[Agent 运行说明](audit_agent/README.md)
+
+## 用量与缓存报告
+
+所有对话、OCR 和规则分析请求都经过 `client.py` 的 `post`，由 `usage.py` 统一记录。`infer` 在结果旁生成：
+
+- `predictions.jsonl.usage.jsonl`：每次 API 调用的 token、缓存命中、延迟和错误
+- `predictions.jsonl.usage.json`：按运行、stage、model、任务聚合的汇总
+
+`build --compile-plans` 同样生成 `.build.usage.json` 和 `.build.usage.jsonl`。
+
+报告字段包括 `prompt_tokens`、`completion_tokens`、`total_tokens`、`cached_tokens`、`image_tokens`、`cache_hit_rate` 和 `latency_ms`。API 上下文缓存命中率按 `cached_tokens / prompt_tokens` 计算，只统计响应实际提供缓存字段的调用，并报告覆盖率；OCR 没有缓存字段时记 `null`，不按 0 处理。
+
+这个功能只做观测：不计算费用，不修改 `predictions.jsonl`，`cost_units` 仍为 `null`。`infer` 结束时会打印一行摘要，例如：
+
+```json
+{"calls":2,"tokens":5622,"cached_tokens":0,"api_cache_hit_rate":0.0,"cache_coverage":0.5,"errors":0,"usage_report":"..."}
+```
+
+详细设计与验证见[用量计量迭代](docs/iterations/2026-11-27-usage-metering.md)，报告字段和读法见[API 用量与缓存报告说明](docs/usage-reporting.md)。
 
 ## 实验摘要
 
@@ -52,11 +73,11 @@ python3 -m audit_agent
 
 ## 本地运行
 
-需要 Linux、Python 3.10+、官方 O2 资料包和千问 API 密钥。将密钥设为环境变量 `OPENAI_API_KEY`，再从本仓库根目录运行。`O2_PACK` 指向你本地解压的官方资料包。
+需要 Linux、Python 3.10+、官方 O2 资料包和千问 API 密钥。将密钥写入仓库根目录的 `.env`（已被 `.gitignore` 排除），或设为环境变量 `OPENAI_API_KEY`；程序启动时会自动读取 `.env`，已存在的环境变量优先。`O2_PACK` 指向本地解压的官方资料包；默认使用仓库根目录的 `O2_AI商品审核官_资料包/`。
 
 ```bash
-O2_PACK=/path/to/o2-official-materials
-export O2_PROTOCOL_DIR="$O2_PACK/02_协议与评分/校验工具"
+# 在 .env 中填写 OPENAI_API_KEY 后运行
+export O2_PACK="$PWD/O2_AI商品审核官_资料包"
 
 mkdir -p result
 run_dir=$(mktemp -d result/flash-XXXXXX)

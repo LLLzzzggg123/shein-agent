@@ -10,16 +10,43 @@ from .client import QwenClient
 from .pipeline import AuditPipeline
 from .protocol import load_official_tool, write_rows
 from .rules import RuleMemory
+from .usage import UsageMeter
 
 
-DEFAULT_PROTOCOL_DIR = Path(__file__).resolve().parent.parent / "02_协议与评分" / "校验工具"
+ROOT = Path(__file__).resolve().parent.parent
 
 
-def make_client(policy, events):
+def load_env_file(path):
+    """读取 .env，只填充尚未设置的环境变量。"""
+    if not path.is_file():
+        return
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].lstrip()
+        key, separator, value = line.partition("=")
+        key = key.strip()
+        if not separator or not key or key in os.environ:
+            continue
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+            value = value[1:-1]
+        os.environ[key] = value
+
+
+load_env_file(ROOT / ".env")
+PACK_DIR = Path(os.environ.get("O2_PACK") or ROOT / "O2_AI商品审核官_资料包")
+DEFAULT_PROTOCOL_DIR = PACK_DIR / "02_协议与评分" / "校验工具"
+
+
+def make_client(policy, events, meter=None):
     key = os.environ.get("OPENAI_API_KEY")
     if not key or not key.strip():
-        raise ValueError("请先在运行环境设置 OPENAI_API_KEY")
-    return QwenClient(key.strip(), events, ocr_prompt=policy["prompts"]["ocr_transcription"],
+        raise ValueError("请在 .env 或运行环境设置 OPENAI_API_KEY")
+    return QwenClient(key.strip(), events, meter=meter,
+                      ocr_prompt=policy["prompts"]["ocr_transcription"],
                       rule_prompt=policy["prompts"]["rule_analysis"])
 
 
@@ -31,17 +58,28 @@ def build(args, contracts, path_digest):
     if args.out.exists() or args.out.is_symlink():
         raise ValueError(f"构建目录已存在 {args.out}")
     events_path = Path(str(args.out) + ".build.jsonl")
+    usage_path = Path(str(args.out) + ".build.usage.json")
+    usage_rows_path = Path(str(args.out) + ".build.usage.jsonl")
     events = []
+    meter = UsageMeter() if args.compile_plans else None
     if args.compile_plans:
-        if events_path.exists() or events_path.is_symlink():
-            raise ValueError(f"构建日志已存在 {events_path}")
-        compile_plans(policy, make_client(policy, events))
+        for path in (events_path, usage_path, usage_rows_path):
+            if path.exists() or path.is_symlink():
+                raise ValueError(f"构建日志已存在 {path}")
+        compile_plans(policy, make_client(policy, events, meter))
     version = write_artifact(args.out, policy, path_digest)
+    result = {"artifact_version": version, "rules": len(policy["rules"]),
+              "compiled": len(policy.get("rule_plans", {})),
+              "plan_failures": len(policy.get("rule_plan_failures", {}))}
     if args.compile_plans:
         write_rows(events_path, events)
-    print(json.dumps({"artifact_version": version, "rules": len(policy["rules"]),
-                      "compiled": len(policy.get("rule_plans", {})),
-                      "plan_failures": len(policy.get("rule_plan_failures", {}))}, ensure_ascii=False))
+        summary = meter.write(usage_path, usage_rows_path, extra={
+            **result, "mode": "build"})
+        result.update({"calls": summary["calls"], "tokens": summary["tokens"]["total"],
+                       "cached_tokens": summary["api_cache"]["cached_tokens"],
+                       "api_cache_hit_rate": summary["api_cache"]["hit_rate"],
+                       "usage_report": str(usage_path)})
+    print(json.dumps(result, ensure_ascii=False))
 
 
 def infer(args, contracts, path_digest):
@@ -59,18 +97,33 @@ def infer(args, contracts, path_digest):
 
     memory_dir = args.memory_dir or args.out.parent / ".rule-memory"
     artifact_dir = args.artifacts.resolve()
-    output_paths = [args.out, Path(str(args.out) + ".trace.jsonl"), Path(str(args.out) + ".memory.jsonl")]
+    trace_path = Path(str(args.out) + ".trace.jsonl")
+    memory_path = Path(str(args.out) + ".memory.jsonl")
+    usage_path = Path(str(args.out) + ".usage.json")
+    usage_rows_path = Path(str(args.out) + ".usage.jsonl")
+    output_paths = [args.out, trace_path, memory_path, usage_path, usage_rows_path]
     if any(path.exists() or path.is_symlink() for path in output_paths):
         raise ValueError("输出已存在，请选择新的输出路径")
     if any(path.resolve().is_relative_to(artifact_dir) for path in output_paths + [memory_dir]):
         raise ValueError("运行输出和规则缓存必须位于构建产物目录外")
     args.out.parent.mkdir(parents=True, exist_ok=True)
     events, traces = [], []
-    pipeline = AuditPipeline(policy, RuleMemory(memory_dir), make_client(policy, events), contracts,
-                             events, traces, routing=args.routing)
+    meter = UsageMeter()
+    pipeline = AuditPipeline(policy, RuleMemory(memory_dir), make_client(policy, events, meter),
+                             contracts, events, traces, routing=args.routing)
     outputs = [pipeline.audit(task, args.input.parent) for task in tasks]
-    for path, rows in zip(output_paths[1:] + output_paths[:1], (traces, events, outputs)):
-        write_rows(path, rows)
+    write_rows(trace_path, traces)
+    write_rows(memory_path, events)
+    write_rows(args.out, outputs)
+    summary = meter.write(usage_path, usage_rows_path, extra={
+        "artifact_version": policy["artifact_version"], "tasks": len(tasks),
+        "routing": args.routing, "mode": "infer"})
+    print(json.dumps({"calls": summary["calls"], "tokens": summary["tokens"]["total"],
+                      "cached_tokens": summary["api_cache"]["cached_tokens"],
+                      "api_cache_hit_rate": summary["api_cache"]["hit_rate"],
+                      "cache_coverage": summary["api_cache"]["coverage"],
+                      "errors": summary["errors"], "usage_report": str(usage_path)},
+                     ensure_ascii=False))
 
 
 def main(argv=None):
