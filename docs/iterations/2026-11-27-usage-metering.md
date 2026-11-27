@@ -10,6 +10,8 @@
 
 该功能只做观测：不计算费用，不修改 `predictions.jsonl`，也不改变 `cost_units`。
 
+> 本文是迭代记录。最短使用步骤见第 3 节，完整字段、缓存口径和常见问题见 [API 用量与缓存报告说明](../usage-reporting.md)。
+
 ## 版本与范围
 
 | 项 | 值 |
@@ -81,7 +83,72 @@ predictions.jsonl.usage.json    运行汇总
 - 报告写入
 - `QwenClient.chat` / `read_image` / HTTP 错误是否经过 meter
 
-## 3. 报告字段
+## 3. 如何使用
+
+前提：已经构建好产物，`.env` 中已填写 `OPENAI_API_KEY`。
+
+### 3.1 审核并生成报告
+
+```bash
+PY=/data/hjt1/anaconda4/envs/Agent/bin/python3
+export O2_PACK="$PWD/O2_AI商品审核官_资料包"
+
+$PY -m audit_agent infer \
+  --input "$O2_PACK/03_公开开发集/inputs/audit_inputs.jsonl" \
+  --artifacts result/build-flash \
+  --out result/predictions.jsonl
+```
+
+运行后会在 `result/` 下生成：
+
+```text
+predictions.jsonl                 官方审核输出
+predictions.jsonl.trace.jsonl     模型原始响应
+predictions.jsonl.memory.jsonl    分流/回退/规则缓存事件
+predictions.jsonl.usage.jsonl     每次 API 调用一行
+predictions.jsonl.usage.json      本次运行汇总
+```
+
+`infer` 结束时 stdout 会打印一行摘要：
+
+```json
+{"calls":2,"tokens":5622,"cached_tokens":0,"api_cache_hit_rate":0.0,"cache_coverage":0.5,"errors":0,"usage_report":"result/predictions.jsonl.usage.json"}
+```
+
+### 3.2 查看任务级和逐次调用数据
+
+```bash
+# 运行汇总：总 token、按 stage/model/task 聚合、缓存命中率
+cat result/predictions.jsonl.usage.json
+
+# 逐次调用：每次请求的 token、缓存、延迟和错误
+head result/predictions.jsonl.usage.jsonl
+```
+
+### 3.3 build 阶段也记录
+
+只有加 `--compile-plans` 时 `build` 才会调用模型：
+
+```bash
+$PY -m audit_agent build \
+  --rules "$O2_PACK/04_最小对接样例/rules.jsonl" \
+  --config "$O2_PACK/04_最小对接样例/config.json" \
+  --out result/build-usage \
+  --compile-plans
+```
+
+会额外生成：
+
+```text
+result/build-usage.build.usage.jsonl
+result/build-usage.build.usage.json
+```
+
+普通 `build` 是离线的，不调用 API，也不会生成用量报告。
+
+完整的字段解释、缓存计算方式和常见问题见 [API 用量与缓存报告说明](../usage-reporting.md)。
+
+## 4. 报告字段
 
 每次调用：
 
@@ -110,7 +177,7 @@ predictions.jsonl.usage.json    运行汇总
 - `latency_ms`：均值、中位数、P95、最大值、总和
 - `error_calls` 和 `calls_without_usage`
 
-## 4. 缓存口径
+## 5. 缓存口径
 
 只统计 API 上下文缓存：
 
@@ -133,9 +200,9 @@ OCR 响应没有缓存字段时：
 
 本地规则解读缓存不属于本轮统计范围。
 
-## 5. 验证
+## 6. 验证
 
-### 5.1 与现有事件对账
+### 6.1 与现有事件对账
 
 用 `result/baseline-2b/predictions.jsonl.memory.jsonl` 的 83 次真实调用回放计量层：
 
@@ -152,7 +219,7 @@ OCR 响应没有缓存字段时：
 
 按 stage：`image_audit` 59 次、`ocr` 12 次、`ocr_audit` 12 次。所有数值一致。
 
-### 5.2 单条 OCR 路由冒烟
+### 6.2 单条 OCR 路由冒烟
 
 任务：`u68bac...`（R050@3.0，1 份材料），使用已有规则缓存。
 
@@ -180,7 +247,7 @@ cached：0
 - `predictions.jsonl` 通过官方 `prediction_errors` 校验
 - 输出字段没有新增，`cost_units` 仍为 `null`
 
-## 6. 变化与影响
+## 7. 变化与影响
 
 - 新增 sidecar 文件，不改变官方预测文件
 - 每次 API 调用多了 `latency_ms` 和统一 token 字段
@@ -189,7 +256,7 @@ cached：0
 - 不做货币费用，不填 `cost_units`
 - 不统计本地规则缓存；后续如有需要可以单独加
 
-## 7. 结论与下一步
+## 8. 结论与下一步
 
 本轮没有提升开发集准确率，属于基础观测能力：
 
