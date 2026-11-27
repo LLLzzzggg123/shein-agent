@@ -2,6 +2,7 @@
 
 import json
 import os
+import time
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -10,12 +11,13 @@ from .rules import RULE_ANALYSIS_PROMPT, validate_plan
 
 
 class QwenClient:
-    """区分规则分析、OCR 和审核调用，分别记录用量。"""
+    """区分规则分析、OCR 和审核调用，并记录 token、缓存与延迟。"""
 
-    def __init__(self, api_key, events, *, ocr_prompt=OCR_TRANSCRIPTION_PROMPT,
+    def __init__(self, api_key, events, *, meter=None, ocr_prompt=OCR_TRANSCRIPTION_PROMPT,
                  rule_prompt=RULE_ANALYSIS_PROMPT):
         self.api_key = api_key
         self.events = events
+        self.meter = meter
         self.ocr_prompt = ocr_prompt
         self.rule_prompt = rule_prompt
         self.chat_url = os.environ.get(
@@ -25,9 +27,16 @@ class QwenClient:
             "QWEN_OCR_BASE_URL", "https://maas.qianwenaiapi.com/api/v1"
         ).rstrip("/") + "/services/aigc/multimodal-generation/generation"
 
-    def post(self, url, payload, *, uid, stage, timeout):
+    def _record_usage(self, *, uid, stage, model, endpoint, usage, latency_ms, error):
+        if self.meter is None:
+            return
+        self.meter.record(audit_unit_id=uid, stage=stage, model=model, endpoint=endpoint,
+                          usage=usage, latency_ms=latency_ms, error=error)
+
+    def post(self, url, payload, *, uid, stage, endpoint, timeout):
         event = {"audit_unit_id": uid, "stage": stage, "model": payload["model"]}
         self.events.append(event)
+        started = time.monotonic()
         request = Request(url, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"), headers={
             "Content-Type": "application/json",
             "Authorization": "Bearer " + self.api_key,
@@ -38,12 +47,27 @@ class QwenClient:
             if not isinstance(result, dict) or "code" in result or "error" in result:
                 raise RuntimeError("unexpected_api_response")
         except HTTPError as error:
+            latency_ms = (time.monotonic() - started) * 1000
             event["error"] = f"http_{error.code}"
+            event["latency_ms"] = latency_ms
+            self._record_usage(uid=uid, stage=stage, model=payload["model"], endpoint=endpoint,
+                               usage=None, latency_ms=latency_ms, error=event["error"])
             raise RuntimeError(event["error"]) from None
         except (OSError, ValueError, RuntimeError) as error:
-            event["error"] = type(error).__name__
+            latency_ms = (time.monotonic() - started) * 1000
+            event["error"] = (str(error).strip() or type(error).__name__)[:200]
+            event["latency_ms"] = latency_ms
+            self._record_usage(uid=uid, stage=stage, model=payload["model"], endpoint=endpoint,
+                               usage=None, latency_ms=latency_ms, error=event["error"])
             raise
-        event["usage"] = result.get("usage")
+        latency_ms = (time.monotonic() - started) * 1000
+        usage = result.get("usage")
+        if usage is None and isinstance(result.get("output"), dict):
+            usage = result["output"].get("usage")
+        event["usage"] = usage
+        event["latency_ms"] = latency_ms
+        self._record_usage(uid=uid, stage=stage, model=payload["model"], endpoint=endpoint,
+                           usage=usage, latency_ms=latency_ms, error=None)
         return result
 
     def chat(self, content, *, model, uid, stage, json_format=False):
@@ -53,7 +77,7 @@ class QwenClient:
         }
         if json_format:
             payload["response_format"] = {"type": "json_object"}
-        result = self.post(self.chat_url, payload, uid=uid, stage=stage, timeout=300)
+        result = self.post(self.chat_url, payload, uid=uid, stage=stage, endpoint="chat", timeout=300)
         try:
             reply = result["choices"][0]["message"]["content"]
         except (IndexError, KeyError, TypeError) as error:
@@ -82,7 +106,7 @@ class QwenClient:
             ]}]},
             "parameters": {"ocr_options": {"task": "advanced_recognition"}},
         }
-        result = self.post(self.ocr_url, payload, uid=uid, stage="ocr", timeout=90)
+        result = self.post(self.ocr_url, payload, uid=uid, stage="ocr", endpoint="ocr", timeout=90)
         try:
             content = result["output"]["choices"][0]["message"]["content"]
         except (IndexError, KeyError, TypeError) as error:
