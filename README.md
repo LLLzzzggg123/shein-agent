@@ -52,7 +52,7 @@ python3 -m audit_agent
 {"calls":2,"tokens":5622,"cached_tokens":0,"api_cache_hit_rate":0.0,"cache_coverage":0.5,"errors":0,"usage_report":"..."}
 ```
 
-详细设计与验证见[用量计量迭代](docs/iterations/2026-11-27-usage-metering.md)。
+详细设计与验证见[用量计量迭代](docs/iterations/2026-11-27-usage-metering.md)，报告字段和读法见[API 用量与缓存报告说明](docs/usage-reporting.md)。
 
 ## 实验摘要
 

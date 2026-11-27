@@ -203,4 +203,4 @@ cached：0
 2. 评估双 Agent 质询层带来的额外调用和 token
 3. 如需费用，再在报告上增加价格表，不必改 HTTP 层
 
-分支 `feat/usage-metering` 保持独立，未合并到 `main`。
+分支 `feat/usage-metering` 保持独立，未合并到 `main`。报告字段和读法见[API 用量与缓存报告说明](../usage-reporting.md)。

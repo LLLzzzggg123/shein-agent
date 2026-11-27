@@ -38,4 +38,4 @@ python3 -m audit_agent infer \
 
 在 `build` 时加 `--compile-plans`，会调用模型解读输入中的所有规则版本，并把可用结果与提示词一起纳入哈希清单。解读失败的版本固定走原图，其失败原因随构建产物保留。用该产物 `infer` 时会直接读取冻结的解读结果。`build` 的用量会写到 `.build.jsonl`、`.build.usage.jsonl` 和 `.build.usage.json`。
 
-本入口覆盖 `build` 和 `infer`，图片支持 PNG 和 JPEG。官方的标注、反馈迭代和评估插件示例可以在原资料目录单独运行。实验汇总见[项目 README](../README.md)，用量与缓存报告的设计和验证见[迭代 002](../docs/iterations/2026-11-27-usage-metering.md)。
+本入口覆盖 `build` 和 `infer`，图片支持 PNG 和 JPEG。官方的标注、反馈迭代和评估插件示例可以在原资料目录单独运行。实验汇总见[项目 README](../README.md)，用量与缓存报告的使用说明见[报告说明](../docs/usage-reporting.md)，设计与验证见[迭代 002](../docs/iterations/2026-11-27-usage-metering.md)。
