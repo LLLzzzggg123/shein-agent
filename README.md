@@ -33,7 +33,26 @@ python3 -m audit_agent
 
 `build` 默认离线，把规则、模型配置和提示词写入版本化产物。加 `--compile-plans` 可以预先解读规则并将结果一并固化。`infer` 按任务指定的规则编号和版本读取产物。没有预编译解读时，`rules.py` 按规则版本、正文、提示词和模型缓存证据要求，同一规则版本可跨商品复用。
 
-默认分流只对明确需要文字证据的规则先做 OCR。必须看图或材料版式未确定时直接传原图。OCR 文字不足以完成审核时回退原图。模型用材料序号引用证据，程序负责回填真实 ID 和源页码。输出包括 `predictions.jsonl`、审核轨迹和 API 用量日志。[Agent 运行说明](audit_agent/README.md)
+默认分流只对明确需要文字证据的规则先做 OCR。必须看图或材料版式未确定时直接传原图。OCR 文字不足以完成审核时回退原图。模型用材料序号引用证据，程序负责回填真实 ID 和源页码。输出包括 `predictions.jsonl`、审核轨迹、规则缓存事件和 API 用量报告。[Agent 运行说明](audit_agent/README.md)
+
+## 用量与缓存报告
+
+所有对话、OCR 和规则分析请求都经过 `client.py` 的 `post`，由 `usage.py` 统一记录。`infer` 在结果旁生成：
+
+- `predictions.jsonl.usage.jsonl`：每次 API 调用的 token、缓存命中、延迟和错误
+- `predictions.jsonl.usage.json`：按运行、stage、model、任务聚合的汇总
+
+`build --compile-plans` 同样生成 `.build.usage.json` 和 `.build.usage.jsonl`。
+
+报告字段包括 `prompt_tokens`、`completion_tokens`、`total_tokens`、`cached_tokens`、`image_tokens`、`cache_hit_rate` 和 `latency_ms`。API 上下文缓存命中率按 `cached_tokens / prompt_tokens` 计算，只统计响应实际提供缓存字段的调用，并报告覆盖率；OCR 没有缓存字段时记 `null`，不按 0 处理。
+
+这个功能只做观测：不计算费用，不修改 `predictions.jsonl`，`cost_units` 仍为 `null`。`infer` 结束时会打印一行摘要，例如：
+
+```json
+{"calls":2,"tokens":5622,"cached_tokens":0,"api_cache_hit_rate":0.0,"cache_coverage":0.5,"errors":0,"usage_report":"..."}
+```
+
+详细设计与验证见[用量计量迭代](docs/iterations/2026-11-27-usage-metering.md)。
 
 ## 实验摘要
 
