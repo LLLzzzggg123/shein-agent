@@ -2,14 +2,16 @@
 
 import io
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
 from urllib.error import HTTPError
 from unittest.mock import patch
 
-from audit_agent.client import QwenClient
-from audit_agent.usage import UsageMeter, normalize_usage
+from audit_agent.cli import load_env_file, protocol_directory
+from audit_agent.io.usage_report import UsageMeter, normalize_usage
+from audit_agent.tools.qwen_client import QwenClient
 
 
 class NormalizeUsageTests(unittest.TestCase):
@@ -143,38 +145,42 @@ class ClientMeterTests(unittest.TestCase):
     def test_chat_call_is_recorded(self):
         meter = UsageMeter()
         events = []
-        client = QwenClient("test-key", events, meter=meter)
+        client = QwenClient("test-key", events)
         response = {
             "choices": [{"message": {"content": "ok"}}],
             "usage": {"prompt_tokens": 10, "completion_tokens": 2, "total_tokens": 12,
                       "prompt_tokens_details": {"cached_tokens": 5}},
         }
-        with patch("audit_agent.client.urlopen", return_value=io.BytesIO(json.dumps(response).encode())):
+        with patch("audit_agent.tools.qwen_client.urlopen", return_value=io.BytesIO(json.dumps(response).encode())):
             reply = client.chat("hi", model="qwen3.7-flash", uid="u1", stage="image_audit")
+        meter.record_events(events)
         self.assertEqual(reply, "ok")
         self.assertEqual(len(events), 1)
         self.assertEqual(len(meter.records), 1)
         record = meter.records[0]
         self.assertEqual(record["stage"], "image_audit")
-        self.assertEqual(record["endpoint"], "chat")
+        self.assertTrue(record["endpoint"].endswith("/chat/completions"))
         self.assertEqual(record["total_tokens"], 12)
         self.assertEqual(record["cache_hit_rate"], 0.5)
         self.assertGreaterEqual(record["latency_ms"], 0)
 
     def test_ocr_call_is_recorded(self):
         meter = UsageMeter()
-        client = QwenClient("test-key", [], meter=meter)
+        events = []
+        client = QwenClient("test-key", events)
         response = {
-            "output": {"choices": [{"message": {"content": [
-                {"ocr_result": {"words_info": [{"text": "型号"}]}}]}}]},
-            "usage": {"input_tokens": 100, "output_tokens": 5, "total_tokens": 105,
-                      "input_tokens_details": {"image_tokens": 80}},
+            "output": {
+                "choices": [{"message": {"content": [{"ocr_result": {"words_info": [{"text": "型号"}]}}]}}],
+                "usage": {"input_tokens": 100, "output_tokens": 5, "total_tokens": 105,
+                          "input_tokens_details": {"image_tokens": 80}},
+            },
         }
-        with patch("audit_agent.client.urlopen", return_value=io.BytesIO(json.dumps(response).encode())):
+        with patch("audit_agent.tools.qwen_client.urlopen", return_value=io.BytesIO(json.dumps(response).encode())):
             words = client.read_image("data:image/png;base64,xx", "u1")
+        meter.record_events(events)
         self.assertEqual(words[0]["text"], "型号")
         record = meter.records[0]
-        self.assertEqual(record["endpoint"], "ocr")
+        self.assertTrue(record["endpoint"].endswith("/multimodal-generation/generation"))
         self.assertEqual(record["prompt_tokens"], 100)
         self.assertEqual(record["image_tokens"], 80)
         self.assertIsNone(record["cached_tokens"])
@@ -182,15 +188,30 @@ class ClientMeterTests(unittest.TestCase):
 
     def test_http_error_is_recorded(self):
         meter = UsageMeter()
-        client = QwenClient("test-key", [], meter=meter)
+        events = []
+        client = QwenClient("test-key", events)
         error = HTTPError("http://example.invalid", 500, "boom", None, None)
-        with patch("audit_agent.client.urlopen", side_effect=error):
+        with patch("audit_agent.tools.qwen_client.urlopen", side_effect=error):
             with self.assertRaises(RuntimeError):
                 client.chat("hi", model="qwen3.7-flash", uid="u1", stage="image_audit")
+        meter.record_events(events)
         record = meter.records[0]
         self.assertEqual(record["error"], "http_500")
         self.assertIsNone(record["prompt_tokens"])
         self.assertGreaterEqual(record["latency_ms"], 0)
+
+
+class EnvironmentTests(unittest.TestCase):
+    def test_local_env_supplies_pack_and_preserves_exported_values(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            os.environ, {"OPENAI_API_KEY": "offline-existing-value"}, clear=True
+        ):
+            folder = Path(directory)
+            env_file = folder / ".env"
+            env_file.write_text(f"OPENAI_API_KEY=offline-file-value\nexport O2_PACK='{folder}'\n", encoding="utf-8")
+            load_env_file(env_file)
+            self.assertEqual("offline-existing-value", os.environ["OPENAI_API_KEY"])
+            self.assertEqual(folder / "02_协议与评分" / "校验工具", protocol_directory())
 
 
 if __name__ == "__main__":

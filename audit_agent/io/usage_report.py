@@ -1,11 +1,20 @@
-"""API 调用的 token 和上下文缓存统计。"""
+"""将 API 事件变成逐次调用明细和分类统计。
+
+normalize_usage 统一对话与 OCR 回传的 token 字段，保留未知值及图片和缓存字段。
+UsageMeter 按模型、阶段和任务汇总调用、用量、缓存覆盖、延迟和错误。
+统计范围由 HTTP 调用事件决定，本地缓存和离线重放属于其他事件类型。
+CLI 将报告写为 .usage.json 与 .usage.jsonl，保留同一批运行的汇总和明细。
+"""
 
 import datetime
+import math
+import os
 import statistics
+import tempfile
 import time
 from pathlib import Path
 
-from .protocol import write_json, write_rows
+from ..contracts.official_protocol import write_json, write_rows
 
 
 def _token(value):
@@ -89,7 +98,7 @@ def _latency_summary(records):
     return {
         "mean": round(statistics.mean(values), 3),
         "median": round(statistics.median(values), 3),
-        "p95": round(values[min(len(values) - 1, int(len(values) * 0.95))], 3),
+        "p95": round(values[math.ceil(len(values) * 0.95) - 1], 3),
         "max": round(values[-1], 3),
         "total": round(sum(values), 3),
     }
@@ -143,6 +152,14 @@ class UsageMeter:
         self.records.append(record)
         return record
 
+    def record_events(self, events):
+        """汇总已记录的接口调用，过滤本地分流、缓存和重放事件。"""
+        for event in events:
+            if event.get("kind") == "api_call" and not event.get("replayed"):
+                self.record(audit_unit_id=event["audit_unit_id"], stage=event["stage"], model=event["model"],
+                            endpoint=event["endpoint"], usage=event.get("usage"),
+                            latency_ms=event["latency_ms"], error=event.get("error"))
+
     def summary(self, extra=None):
         finished_at = datetime.datetime.now(datetime.timezone.utc)
         result = {
@@ -177,9 +194,25 @@ class UsageMeter:
         """写入汇总 JSON 和逐次调用 JSONL，返回本次汇总。"""
         json_path = Path(json_path)
         jsonl_path = Path(jsonl_path)
+        if json_path.resolve() == jsonl_path.resolve():
+            raise ValueError("用量汇总和明细需要分别指定输出路径")
+        if any(path.exists() or path.is_symlink() for path in (json_path, jsonl_path)):
+            raise FileExistsError("用量输出已存在，请选择新的路径")
         json_path.parent.mkdir(parents=True, exist_ok=True)
         jsonl_path.parent.mkdir(parents=True, exist_ok=True)
         summary = self.summary(extra=extra)
-        write_json(json_path, summary)
-        write_rows(jsonl_path, self.records)
+        with tempfile.TemporaryDirectory(prefix=".audit-usage-", dir=json_path.parent) as temporary:
+            staged = Path(temporary) / "summary.json"
+            write_json(staged, summary)
+            write_rows(jsonl_path, self.records)
+            try:
+                os.link(staged, json_path)
+            except OSError:
+                jsonl_path.unlink(missing_ok=True)
+                raise
         return summary
+
+
+def usage_paths(prefix):
+    """为同一次运行生成配对的汇总与明细文件名。"""
+    return Path(f"{prefix}.usage.json"), Path(f"{prefix}.usage.jsonl")

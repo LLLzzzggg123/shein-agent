@@ -1,4 +1,10 @@
-"""用官方只读校验器检查输入、输出和产物摘要。"""
+"""在 Agent 与比赛公开输入输出协议之间做转换。
+
+load_official_tool 从官方资料包加载契约和哈希工具，供 CLI 和工作流校验。
+decode_audit 解析直接审核的模型回复，把材料序号回填成真实材料 ID 和源页码。
+write_json 用于单份配置或报告。write_rows 用临时文件写 JSONL，提交时保护已有路径。
+比赛的输入、输出、材料引用或文件写入格式变动时查这里。
+"""
 
 import importlib.util
 import json
@@ -65,3 +71,21 @@ def decode_audit(reply, materials, contracts, *, allow_fallback=False):
                            "fact": " ".join(fact.split())})
     return {"label": result["label"], "applicability": result["applicability"],
             "reason": " ".join(reason.split()), "evidence": references}
+
+
+def decision_fields(decision):
+    """将内部结论转成官方预测字段。条款检查在独立轨迹中保存。"""
+    evidence = []
+    for entry in decision.evidence:
+        row = {"material_id": entry.material_id, "page_index": entry.page_index, "fact": entry.fact}
+        if entry.bbox is not None:
+            row["bbox"] = list(entry.bbox)
+        if entry.rule_quote is not None:
+            row["rule_quote"] = entry.rule_quote
+        evidence.append(row)
+    fields = {"execution_status": decision.execution_status, "label": decision.label,
+              "applicability": decision.applicability, "reason_code": decision.reason_code,
+              "reason": decision.reason, "evidence": evidence}
+    if decision.error_code is not None:
+        fields["error_code"] = decision.error_code
+    return fields

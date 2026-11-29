@@ -1,23 +1,29 @@
-"""千问对话和 OCR 的 HTTP 接口。"""
+"""将模型、规则解读和 OCR 调用转换为千问 HTTP 请求。
+
+chat 处理多模态对话及 JSON 输出要求，analyze_rule 提炼并校验规则解读计划。
+read_image 调用 OCR 并返回原始文字行与定位数据。post 负责发请求、处理网关错误和记录用量。
+事件保留模型、阶段、接口延迟、网关 usage 和错误。写入日志的接口地址会去除用户信息和查询参数。
+更换千问网关地址、模型请求参数或 OCR 接口适配时查看本文件。
+"""
 
 import json
 import os
 import time
 from urllib.error import HTTPError
+from urllib.parse import urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 
-from .prompts import OCR_TRANSCRIPTION_PROMPT
-from .rules import RULE_ANALYSIS_PROMPT, validate_plan
+from ..agents.prompts import OCR_TRANSCRIPTION_PROMPT, RULE_ANALYSIS_PROMPT
+from ..agents.rule_interpreter import RuleInterpreter
 
 
 class QwenClient:
-    """区分规则分析、OCR 和审核调用，并记录 token、缓存与延迟。"""
+    """区分规则分析、OCR 和审核调用，分别记录用量。"""
 
-    def __init__(self, api_key, events, *, meter=None, ocr_prompt=OCR_TRANSCRIPTION_PROMPT,
+    def __init__(self, api_key, events, *, ocr_prompt=OCR_TRANSCRIPTION_PROMPT,
                  rule_prompt=RULE_ANALYSIS_PROMPT):
         self.api_key = api_key
         self.events = events
-        self.meter = meter
         self.ocr_prompt = ocr_prompt
         self.rule_prompt = rule_prompt
         self.chat_url = os.environ.get(
@@ -27,47 +33,38 @@ class QwenClient:
             "QWEN_OCR_BASE_URL", "https://maas.qianwenaiapi.com/api/v1"
         ).rstrip("/") + "/services/aigc/multimodal-generation/generation"
 
-    def _record_usage(self, *, uid, stage, model, endpoint, usage, latency_ms, error):
-        if self.meter is None:
-            return
-        self.meter.record(audit_unit_id=uid, stage=stage, model=model, endpoint=endpoint,
-                          usage=usage, latency_ms=latency_ms, error=error)
-
-    def post(self, url, payload, *, uid, stage, endpoint, timeout):
+    def post(self, url, payload, *, uid, stage, timeout):
+        """发送一个 HTTP 请求，并将耗时、错误和用量记入调用事件。"""
         event = {"audit_unit_id": uid, "stage": stage, "model": payload["model"]}
         self.events.append(event)
+        if not self.api_key:
+            event["error"] = "missing_api_key"
+            raise RuntimeError(event["error"])
+        parts = urlsplit(url)
+        endpoint = urlunsplit((parts.scheme, parts.netloc.rsplit("@", 1)[-1], parts.path, "", ""))
+        event.update(kind="api_call", endpoint=endpoint)
         started = time.monotonic()
-        request = Request(url, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"), headers={
-            "Content-Type": "application/json",
-            "Authorization": "Bearer " + self.api_key,
-        })
         try:
+            request = Request(url, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"), headers={
+                "Content-Type": "application/json",
+                "Authorization": "Bearer " + self.api_key,
+            })
             with urlopen(request, timeout=timeout) as response:
                 result = json.load(response)
             if not isinstance(result, dict) or "code" in result or "error" in result:
                 raise RuntimeError("unexpected_api_response")
         except HTTPError as error:
-            latency_ms = (time.monotonic() - started) * 1000
             event["error"] = f"http_{error.code}"
-            event["latency_ms"] = latency_ms
-            self._record_usage(uid=uid, stage=stage, model=payload["model"], endpoint=endpoint,
-                               usage=None, latency_ms=latency_ms, error=event["error"])
             raise RuntimeError(event["error"]) from None
         except (OSError, ValueError, RuntimeError) as error:
-            latency_ms = (time.monotonic() - started) * 1000
-            event["error"] = (str(error).strip() or type(error).__name__)[:200]
-            event["latency_ms"] = latency_ms
-            self._record_usage(uid=uid, stage=stage, model=payload["model"], endpoint=endpoint,
-                               usage=None, latency_ms=latency_ms, error=event["error"])
+            event["error"] = type(error).__name__
             raise
-        latency_ms = (time.monotonic() - started) * 1000
+        finally:
+            event["latency_ms"] = (time.monotonic() - started) * 1000
         usage = result.get("usage")
         if usage is None and isinstance(result.get("output"), dict):
             usage = result["output"].get("usage")
         event["usage"] = usage
-        event["latency_ms"] = latency_ms
-        self._record_usage(uid=uid, stage=stage, model=payload["model"], endpoint=endpoint,
-                           usage=usage, latency_ms=latency_ms, error=None)
         return result
 
     def chat(self, content, *, model, uid, stage, json_format=False):
@@ -77,7 +74,7 @@ class QwenClient:
         }
         if json_format:
             payload["response_format"] = {"type": "json_object"}
-        result = self.post(self.chat_url, payload, uid=uid, stage=stage, endpoint="chat", timeout=300)
+        result = self.post(self.chat_url, payload, uid=uid, stage=stage, timeout=300)
         try:
             reply = result["choices"][0]["message"]["content"]
         except (IndexError, KeyError, TypeError) as error:
@@ -87,16 +84,7 @@ class QwenClient:
         return reply
 
     def analyze_rule(self, rule, model, uid):
-        prompt = self.rule_prompt + "\n" + json.dumps(rule, ensure_ascii=False)
-        for attempt in range(2):
-            reply = self.chat(prompt, model=model, uid=uid, stage="rule_analysis", json_format=True)
-            try:
-                return validate_plan(json.loads(reply))
-            except ValueError as error:
-                if attempt:
-                    raise
-                prompt += (f"\n上次结构校验失败（{error}）。重新独立输出完整 JSON。每项证据必须分别写"
-                           " fact、source、kind，kind 只填一个允许的字面值。")
+        return RuleInterpreter(self.chat, self.rule_prompt).interpret(rule, model, uid)
 
     def read_image(self, uri, uid):
         payload = {
@@ -106,7 +94,7 @@ class QwenClient:
             ]}]},
             "parameters": {"ocr_options": {"task": "advanced_recognition"}},
         }
-        result = self.post(self.ocr_url, payload, uid=uid, stage="ocr", endpoint="ocr", timeout=90)
+        result = self.post(self.ocr_url, payload, uid=uid, stage="ocr", timeout=90)
         try:
             content = result["output"]["choices"][0]["message"]["content"]
         except (IndexError, KeyError, TypeError) as error:

@@ -4,7 +4,7 @@
 
 ## 1. 功能范围
 
-所有对话、OCR 和规则分析请求都经过 `QwenClient.post`，由 `usage.py` 统一记录：
+所有对话、OCR 和规则分析请求都经过 `QwenClient.post`，由 `io/usage_report.py` 汇总：
 
 - 每次 API 调用的 token 和延迟
 - 每个任务、每个 stage、每个模型的 token 汇总
@@ -21,7 +21,7 @@
 ## 2. 快速开始
 
 ```bash
-PY=/data/hjt1/anaconda4/envs/Agent/bin/python3
+PY=python3
 export O2_PACK="$PWD/O2_AI商品审核官_资料包"
 
 # 构建产物
@@ -71,9 +71,9 @@ result/build-usage.build.usage.json
 | 字段 | 说明 |
 | --- | --- |
 | `audit_unit_id` | 任务 ID；`infer` 的规则分析使用触发它的任务 ID，`build` 的规则分析使用规则版本 |
-| `stage` | `rule_analysis`、`image_audit`、`ocr`、`ocr_audit` |
+| `stage` | `rule_analysis`、`image_audit`、`ocr`、`ocr_audit`、`b001_evidence`、`advanced_evidence` |
 | `model` | 实际模型 |
-| `endpoint` | `chat` 或 `ocr` |
+| `endpoint` | 接口地址，省略用户信息和查询参数 |
 | `prompt_tokens` | 对话的 prompt token；OCR 的 input token |
 | `completion_tokens` | 对话的 completion token；OCR 的 output token |
 | `total_tokens` | API 返回的本次总量；缺失时由 prompt + completion 推导 |
@@ -86,7 +86,7 @@ result/build-usage.build.usage.json
 示例：
 
 ```json
-{"audit_unit_id":"u68bac...","stage":"ocr","model":"qwen3.5-ocr","endpoint":"ocr","prompt_tokens":1633,"completion_tokens":222,"total_tokens":1855,"cached_tokens":null,"image_tokens":1532,"cache_hit_rate":null,"latency_ms":4042.051,"error":null}
+{"audit_unit_id":"u68bac...","stage":"ocr","model":"qwen3.5-ocr","endpoint":"https://maas.qianwenaiapi.com/api/v1/services/aigc/multimodal-generation/generation","prompt_tokens":1633,"completion_tokens":222,"total_tokens":1855,"cached_tokens":null,"image_tokens":1532,"cache_hit_rate":null,"latency_ms":4042.051,"error":null}
 ```
 
 注意：
@@ -247,18 +247,18 @@ OCR 接口的 usage 里没有 `cached_tokens` 字段。`null` 表示“未知/�
 
 | 项 | 值 |
 | --- | --- |
-| 分支 | `feat/usage-metering` |
+| 首次实现的分支 | `feat/usage-metering` |
 | 基于 | `main`（`6d6c0eb`） |
 | 代码提交 | `84c06fc` |
 | 迭代标签 | `iteration-02` |
-| 主要文件 | `audit_agent/usage.py`、`audit_agent/client.py`、`audit_agent/cli.py` |
+| 主要文件 | `audit_agent/io/usage_report.py`、`audit_agent/tools/qwen_client.py`、`audit_agent/workflows/infer.py`、`audit_agent/workflows/build.py` |
 | 测试 | `tests/test_usage.py`，14 个离线测试 |
 
 运行测试：
 
 ```bash
-PY=/data/hjt1/anaconda4/envs/Agent/bin/python3
-$PY -m unittest discover -s tests -t . -v
+PY=python3
+$PY -m unittest discover -s tests -v
 ```
 
 本轮验证只做了“与 baseline-2b 事件对账”和“1 条 OCR 路由冒烟”，没有跑完整 64 条开发集。完整迭代记录见[2026-11-27 用量计量迭代](iterations/2026-11-27-usage-metering.md)。
