@@ -8,7 +8,8 @@ PRIORITY 给 B001 的多项检查提供冲突、违规、未知和满足的优�
 from dataclasses import dataclass
 
 
-PASS, FAIL, UNKNOWN, CONFLICT = "satisfied", "violated", "unknown", "conflict"
+PASS, FAIL, UNKNOWN, CONFLICT, NOT_APPLICABLE = (
+    "satisfied", "violated", "unknown", "conflict", "not_applicable")
 PRIORITY = {CONFLICT: 0, FAIL: 1, UNKNOWN: 2, PASS: 3}
 
 

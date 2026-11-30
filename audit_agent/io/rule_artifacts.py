@@ -54,8 +54,10 @@ def _rule_specs(packaging, advanced):
     for key, artifact in advanced.items():
         rule_id, version = key.split("@", 1)
         rule = ADVANCED_RULES[key]
-        spec = RuleSpec(rule_id, version, "advanced", artifact["source_sha256"], {}, tuple(rule.fields),
-                        (rule.decide.__name__,), ("rule_check",))
+        applicability = ({"function": rule.applicability.__name__}
+                         if rule.applicability is not None else {})
+        spec = RuleSpec(rule_id, version, "advanced", artifact["source_sha256"], applicability,
+                        tuple(rule.fields), (rule.decide.__name__,), ("rule_check",))
         specs[key] = spec.to_record()
     return specs
 

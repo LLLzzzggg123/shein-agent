@@ -34,7 +34,7 @@ class ToolTests(unittest.TestCase):
             tools.call("chat")
 
     def test_injected_ocr_falls_back_to_image_after_need_image(self):
-        rules = [rule for rule in RULES if rule["rule_id"] == "R007"]
+        rules = [rule for rule in RULES if rule["rule_id"] == "R001"]
         policy = build_policy(rules, CONFIG) | {"artifact_version": "offline"}
         plan = {"route": "ocr", "keywords": ["型号"], "fallback": "需要看原图",
                 "evidence": [{"fact": "包装型号", "source": "包装正面", "kind": "text"}]}
@@ -47,7 +47,7 @@ class ToolTests(unittest.TestCase):
                         "evidence": [{"page": 1, "fact": "型号 A-123"}]}
         chat = Mock(side_effect=[json.dumps({"need_image": True}), json.dumps(image_result, ensure_ascii=False)])
         tools = ToolRegistry().with_tool("ocr", ocr).with_tool("chat", chat)
-        task = {"audit_unit_id": "unit", "sample_id": "sample", "rule_id": "R007", "rule_version": "3.0",
+        task = {"audit_unit_id": "unit", "sample_id": "sample", "rule_id": "R001", "rule_version": "3.0",
                 "review_date": "2032-01-01", "metadata": {"declared_model": "A-123"},
                 "materials": [{"material_id": "package", "page_index": 4, "relative_path": "pack.png",
                                "role": "package_photos", "media_type": "image/png"}]}
