@@ -2,7 +2,7 @@
 
 这是 SHEIN AI 创新挑战赛 O2「AI 商品审核官」的参赛项目。每条任务提供商品申报、图片材料和指定规则版本。Agent 结合公用总则和补充说明，输出审核结论、适用性、理由，以及可定位到材料和页码的证据。[赛事官网](https://careers.shein.cn/ai-challenge)
 
-自研入口提供规则构建 `build`、批量审核 `infer` 和本地自评 `evaluate`。官方规则文件有 **61 个业务规则编号、62 个规则版本**，包括 B001 包装标签与证明核验的 3.0、3.1 两个版本和 R001–R060。公开开发集覆盖其中 **11 个业务规则、12 个规则版本**，这 12 个版本默认由模型取证、代码判定。其余 50 条规则由模型直接审核。
+自研入口提供规则构建 `build`、批量审核 `infer` 和本地自评 `evaluate`。官方规则文件有 **61 个业务规则编号、62 个规则版本**，包括 B001 包装标签与证明核验的 3.0、3.1 两个版本和 R001–R060。公开开发集覆盖其中 **11 个业务规则、12 个规则版本**。当前已为这 12 个版本和 F08 新增的 R043–R047 五条证明文件规则实现结构化路线，结构化共 **17 个规则版本**；其余 **45 个进阶规则版本**由模型直接审核。
 
 ## 官方资料与自研工作
 
@@ -55,13 +55,13 @@ python3 -m audit_agent → __main__.py → cli.py
 
 #### 结构化审核 · 模型取证，代码判定
 
-默认覆盖 B001 两个版本和 10 条已实现的进阶规则。B001 先在本地判断适用性，适用且有材料时才调用模型。进阶规则有材料时直接取证。**`EvidenceAgent.extract()` 把该任务的原图和取证要求合在一次多模态 API 请求中**，默认模型是 `qwen3.7-flash`。取证回复格式错误时默认再请求一次。模型返回的事实、可读状态和材料来源由程序校验，随后对应的规则函数在本地给出结论。[结构化工作流](audit_agent/workflows/structured_audit.py) · [取证 Agent](audit_agent/agents/evidence_agent.py)
+默认覆盖 B001 两个版本和 15 条已实现的进阶规则（公开开发集 10 条 + F08 新增 5 条）。B001 先在本地判断适用性，适用且有材料时才调用模型。进阶规则有材料时直接取证。**`EvidenceAgent.extract()` 把该任务的原图和取证要求合在一次多模态 API 请求中**，默认模型是 `qwen3.7-flash`。取证回复格式错误时默认再请求一次。模型返回的事实、可读状态和材料来源由程序校验，随后对应的规则函数在本地给出结论。[结构化工作流](audit_agent/workflows/structured_audit.py) · [取证 Agent](audit_agent/agents/evidence_agent.py)
 
 以 R041 正背面重量为例，模型分别读出两面的数值、单位和出处。`decide_r041()` 核对来源、把读数换算成克，再比较差值是否超过较大重量的 1%。确认缺少标称重量和重量读不清会走不同的判定分支。[R041 判断函数](audit_agent/business_rules/advanced/f07_numeric_relations.py#L32)
 
 #### 直接审核 · 原图或 OCR，模型判定
 
-默认其余 50 条进阶规则走这条路线。**规则解读的 API 调用在 `RuleInterpreter.interpret()`**。使用普通构建产物且需要分流时，先查 `.rule-memory/`，未命中才调用模型解读规则原文、总则和补充说明。解读结构不合格时可再请求一次。预编译产物在推理时直接读冻结计划，预编译解读失败的版本走原图。缓存命中或读取冻结计划时，规则解读这一步调用 0 次 API。[直接审核流程](audit_agent/workflows/direct_audit.py) · [规则缓存](audit_agent/workflows/rule_plan_cache.py) · [规则解读](audit_agent/agents/rule_interpreter.py)
+默认其余 45 条进阶规则走这条路线。**规则解读的 API 调用在 `RuleInterpreter.interpret()`**。使用普通构建产物且需要分流时，先查 `.rule-memory/`，未命中才调用模型解读规则原文、总则和补充说明。解读结构不合格时可再请求一次。预编译产物在推理时直接读冻结计划，预编译解读失败的版本走原图。缓存命中或读取冻结计划时，规则解读这一步调用 0 次 API。[直接审核流程](audit_agent/workflows/direct_audit.py) · [规则缓存](audit_agent/workflows/rule_plan_cache.py) · [规则解读](audit_agent/agents/rule_interpreter.py)
 
 - **原图审核。** `AuditAgent.ask_image()` 发起一次多模态 API 请求，把规则、商品申报和该任务的全部图片交给模型。回复解析或协议校验失败时，可再请求一次。
 - **OCR 转录。** 默认 `conservative` 只在计划明确选 `ocr` 时调用 `QwenClient.read_image()`，每张图片单独请求一次 `qwen3.5-ocr`。全部 OCR 结果非空后，`AuditAgent.ask_ocr()` 再发一次审核模型请求，同步判断文字证据是否够用并给出结论。
@@ -85,7 +85,7 @@ python3 -m audit_agent → __main__.py → cli.py
 
 需要 Linux、Python 3.10+ 和官方资料包。默认用 `qwen3.7-flash` 取证及审核，`qwen3.5-ocr` 转录文字。运行云端推理前，将千问密钥设为环境变量 `OPENAI_API_KEY`，也可按 `.env.example` 在仓库根目录配置 `.env`。已有的环境变量优先。换网关时可分别设置 `OPENAI_BASE_URL` 和 `QWEN_OCR_BASE_URL`。[配置模板](.env.example)
 
-从项目根目录运行。如果官方目录就在本项目下，沿用 `O2_PACK="$PWD"`。若另行解压，把它改成资料包所在路径。
+从项目根目录运行。如果官方目录就在仓库根目录，沿用 `O2_PACK="$PWD"`；如果像当前工作区一样放在 `O2_AI商品审核官_资料包/` 下，则使用 `O2_PACK="$PWD/O2_AI商品审核官_资料包"`。
 
 ```bash
 O2_PACK="$PWD"
@@ -154,6 +154,11 @@ python3 -m audit_agent evaluate --plugin quality \
 | R026 | 三角点标志结构 | [F05 图形与视觉关系](audit_agent/business_rules/advanced/f05_visual_relations.py) |
 | R035 | 语言声明与关键句一致 | [F06 警示与说明内容](audit_agent/business_rules/advanced/f06_warning_content.py) |
 | R041 | 双面数值容差 | [F07 参数与数值关系](audit_agent/business_rules/advanced/f07_numeric_relations.py) |
+| R043 | 证明文件首页材料编号必填 | [F08 证明文件结构与时效](audit_agent/business_rules/advanced/f08_certificate_validity.py) |
+| R044 | 证明有效期覆盖审核基准日 | [F08 证明文件结构与时效](audit_agent/business_rules/advanced/f08_certificate_validity.py) |
+| R045 | 覆盖型号逐项明确列出 | [F08 证明文件结构与时效](audit_agent/business_rules/advanced/f08_certificate_validity.py) |
+| R046 | 作废状态优先 | [F08 证明文件结构与时效](audit_agent/business_rules/advanced/f08_certificate_validity.py) |
+| R047 | 文件版本与申报一致 | [F08 证明文件结构与时效](audit_agent/business_rules/advanced/f08_certificate_validity.py) |
 | R048 | 撤回日期边界 | [F08 证明文件结构与时效](audit_agent/business_rules/advanced/f08_certificate_validity.py) |
 | R050 | 套装组件逐项对应 | [F09 跨材料关系核验](audit_agent/business_rules/advanced/f09_cross_material_checks.py) |
 | R060 | 未定义阈值处理 | [F10 适用条件与规则边界](audit_agent/business_rules/advanced/f10_rule_applicability.py) |
@@ -175,6 +180,7 @@ python3 -m audit_agent evaluate --plugin quality \
 | OCR 提示的单项对照 | 要求保留原文，遮挡时不补全 | 对照的 8 张图输出文字一致，未观察到转录收益 |
 | 自研入口复测 | 用相同模型和保守分流复跑 | **48/64，Q=0.7673**，2 条执行错误，0 条非法或缺失预测 |
 | 结构化规则对照 | 44 条进阶任务重新取证，20 条 B001 复用基线取证 | 基线 **51/64**，候选 **57/64**。使用归档证据调试并离线重放后为 **61/64，Q=0.9556** |
+| F08 证明规则扩展 | 新增 R043–R047 五条结构化规则，补固定事实和管线测试 | 公开集无对应任务；65 项离线测试通过；结构化 17/62 个版本 |
 | 新材料版式试验 | 自建 9 条视觉任务，对比直接审核、模型取证后代码判定、人工预标事实后代码判定 | 分别为 **4/9、6/9、8/9**。模型取证和判断函数各自还有误差 |
 
 回归测试使用归档响应重放了公开集 64 条，以及自建 9 条样本的两条审核路线。重放的模型请求、审核结论和关键轨迹与架构整理前一致。实验入口见 [`experiments/`](experiments/)，逐题结果与 API 明细保存在本地 `result/`。
