@@ -11,7 +11,7 @@ import json
 from dataclasses import asdict
 
 from ..business_rules.advanced.catalog import RULES as ADVANCED_RULES, decode_facts
-from ..business_rules.checks import FAIL, PASS, UNKNOWN
+from ..business_rules.checks import FAIL, NOT_APPLICABLE, PASS, UNKNOWN
 from ..business_rules.decision import Decision
 from ..business_rules.evidence_schema import B001Evidence, Fact, decode_b001_evidence
 from ..business_rules.packaging_certificate import applicability, decide_b001
@@ -41,6 +41,18 @@ def _extract_b001(run, rule):
 def audit_advanced(run, artifact):
     key = run.rule_key
     rule = ADVANCED_RULES[key]
+    if rule.applicability is not None:
+        outcome, reason = rule.applicability(run.task)
+        if outcome not in ("applicable", "not_applicable", "unknown"):
+            raise ValueError(f"{key} 适用性返回值无效")
+        if outcome != "applicable":
+            label = "pass" if outcome == "not_applicable" else "ambiguous"
+            reason_code = ("rule_not_applicable" if outcome == "not_applicable"
+                           else "advanced_applicability_unknown")
+            result = Decision.completed(label, outcome, reason_code,
+                                        reason or f"{key} 适用性为 {outcome}")
+            _trace_decision(run, "advanced_applicability", artifact.source_sha256, None, result)
+            return run.validate(result)
     if run.materials:
         metadata = run.context.metadata
         context = {name: metadata[name] for name in ("material_context", "target_field") if name in metadata}
@@ -54,11 +66,16 @@ def audit_advanced(run, artifact):
         facts = {name: Fact(name, "not_inspected", None) for name in rule.fields}
 
     check = rule.decide(run.task, facts)
-    label = {PASS: "pass", FAIL: "reject", UNKNOWN: "ambiguous"}[check.status]
     checks = [{"clause_id": check.clause, "result": check.status, "detail": check.detail,
                "evidence": check.evidence(), "rule_quote": artifact.text}]
-    result = Decision.completed(label, "applicable", f"advanced_{check.status}", f"{key}：{check.detail}",
-                                _references(run.materials, check, facts), checks=checks)
+    if check.status == NOT_APPLICABLE:
+        result = Decision.completed("pass", "not_applicable", "rule_not_applicable",
+                                    f"{key}：{check.detail}", checks=checks)
+    else:
+        label = {PASS: "pass", FAIL: "reject", UNKNOWN: "ambiguous"}[check.status]
+        result = Decision.completed(label, "applicable", f"advanced_{check.status}",
+                                    f"{key}：{check.detail}",
+                                    _references(run.materials, check, facts), checks=checks)
     _trace_decision(run, "advanced_rule_engine", artifact.source_sha256,
                     {name: asdict(fact) for name, fact in facts.items()}, result)
     return run.validate(result)

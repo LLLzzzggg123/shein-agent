@@ -19,6 +19,7 @@ class Rule:
     source_hash: str
     decide: Callable[[dict, dict], Check]
     fields: dict[str, Field]
+    applicability: Callable[[dict], tuple[str, str]] | None = None
 
 
 def raw_value(fact):
