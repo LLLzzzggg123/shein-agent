@@ -113,6 +113,79 @@ class AdvancedRuleTests(unittest.TestCase):
         self.assertEqual(FAIL, self.decision("R060", {}, statuses={"outer_model": "absent", "tag_model": "absent"}))
         self.assertEqual(UNKNOWN, self.decision("R060", {}, statuses={"outer_model": "occluded", "tag_model": "absent"}))
 
+    def test_certificate_material_number_requires_observed_field(self):
+        self.assertEqual(PASS, self.decision("R043", {"first_page_material_number": "QLAB-000001"}))
+        self.assertEqual(FAIL, self.decision("R043", {}, statuses={"first_page_material_number": "absent"}))
+        self.assertEqual(UNKNOWN, self.decision("R043", {}, statuses={"first_page_material_number": "occluded"}))
+
+    def test_certificate_validity_is_inclusive_and_ordered(self):
+        facts = {"start_date": "2032-02-01", "end_date": "2032-02-29"}
+        self.assertEqual(PASS, self.decision("R044", facts, review="2032-02-29"))
+        self.assertEqual(FAIL, self.decision("R044", facts, review="2032-03-01"))
+        self.assertEqual(FAIL, self.decision("R044", {"start_date": "2032-03-01", "end_date": "2032-02-29"},
+                                             review="2032-02-29"))
+        self.assertEqual(FAIL, self.decision("R044", {"start_date": "2032-02-30", "end_date": "2032-02-29"},
+                                             review="2032-02-29"))
+        self.assertEqual(FAIL, self.decision("R044", {"start_date": "2032-02-30"},
+                                             statuses={"end_date": "occluded"}, review="2032-02-29"))
+        self.assertEqual(FAIL, self.decision("R044", {"start_date": "2032-02-01"},
+                                             statuses={"end_date": "absent"}, review="2032-02-29"))
+        self.assertEqual(UNKNOWN, self.decision("R044", {"start_date": "2032-02-01"},
+                                                statuses={"end_date": "occluded"}, review="2032-02-29"))
+
+    def test_certificate_covered_models_are_explicit(self):
+        metadata = {"declared_model": "EDU-753"}
+        self.assertEqual(PASS, self.decision("R045", {"covered_models": ["EDU-753", "EDU-268"]}, metadata))
+        self.assertEqual(FAIL, self.decision("R045", {"covered_models": ["EDU-268"]}, metadata))
+        self.assertEqual(FAIL, self.decision("R045", {"covered_models": ["EDU-753", "EDU-*"]}, metadata))
+        self.assertEqual(FAIL, self.decision("R045", {"covered_models": ["EDU-753", "EDU-ALL"]}, metadata))
+        self.assertEqual(FAIL, self.decision("R045", {"covered_models": ["全部型号"]}, metadata))
+        self.assertEqual(PASS, self.decision("R045", {"covered_models": ["SMALL-1"]},
+                                             {"declared_model": "SMALL-1"}))
+        self.assertEqual(UNKNOWN, self.decision("R045", {"covered_models": ["EDU-753"]}, {}))
+        self.assertEqual(UNKNOWN, self.decision("R045", {}, metadata,
+                                                statuses={"covered_models": "unknown"}))
+        self.assertEqual(FAIL, self.decision("R045", {}, metadata,
+                                             statuses={"covered_models": "absent"}))
+
+    def test_certificate_voided_marker_takes_priority(self):
+        self.assertEqual(FAIL, self.decision("R046", {"voided": True}))
+        self.assertEqual(PASS, self.decision("R046", {"voided": False}))
+        self.assertEqual(PASS, self.decision("R046", {}, statuses={"voided": "absent"}))
+        self.assertEqual(UNKNOWN, self.decision("R046", {}, statuses={"voided": "occluded"}))
+
+    def test_certificate_version_must_match_exactly(self):
+        metadata = {"required_document_version": "V2"}
+        self.assertEqual(PASS, self.decision("R047", {"document_version": "V2"}, metadata))
+        self.assertEqual(FAIL, self.decision("R047", {"document_version": "V3"}, metadata))
+        self.assertEqual(UNKNOWN, self.decision("R047", {"document_version": "V2"}, {}))
+        self.assertEqual(FAIL, self.decision("R047", {}, metadata,
+                                             statuses={"document_version": "absent"}))
+        self.assertEqual(UNKNOWN, self.decision("R047", {}, metadata,
+                                                statuses={"document_version": "occluded"}))
+
+    def test_new_certificate_rule_dispatches_through_artifact(self):
+        policy = build_policy(OFFICIAL_RULES, CONFIG | {"advanced_structured_rules": ["R043@3.0"]})
+        task = {"rule_id": "R043", "rule_version": "3.0", "audit_unit_id": "unit-r043", "sample_id": "sample",
+                "review_date": "2032-02-29", "metadata": {},
+                "materials": [{"material_id": "cert", "page_index": 4, "relative_path": "proof.png",
+                               "role": "certificate_pages", "media_type": "image/png"}]}
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            write_artifact(root / "artifact", policy, DIGEST)
+            policy = read_artifact(root / "artifact", CONTRACTS, DIGEST)
+            (root / "proof.png").write_bytes(b"fixed offline image")
+            client = Mock()
+            client.chat.return_value = json.dumps({"first_page_material_number": {
+                "status": "observed", "raw_value": "QLAB-000001", "sources": [{"page": 1}]}})
+            traces = []
+            output = AuditPipeline(policy, Mock(), client, CONTRACTS, [], traces).audit(task, root)
+        self.assertEqual("pass", output["label"])
+        self.assertEqual(("cert", 4), (output["evidence"][0]["material_id"], output["evidence"][0]["page_index"]))
+        self.assertEqual("advanced_evidence", client.chat.call_args.kwargs["stage"])
+        self.assertFalse(CONTRACTS.prediction_errors(output, task, policy["artifact_version"]))
+        self.assertEqual("advanced_rule_engine", traces[-1]["stage"])
+
     def test_real_pipeline_dispatches_by_artifact_and_maps_material(self):
         policy = build_policy(OFFICIAL_RULES, CONFIG | {"advanced_structured_rules": ["R014@3.0"]})
         disabled = build_policy(OFFICIAL_RULES, CONFIG | {"advanced_structured_rules": []})

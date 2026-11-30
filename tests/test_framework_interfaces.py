@@ -62,9 +62,10 @@ class FrameworkInterfacesTests(unittest.TestCase):
             path = Path(name) / "artifact"
             write_artifact(path, policy, DIGEST)
             saved = read_artifact(path, CONTRACTS, DIGEST)
-        self.assertEqual(12, len(saved["rule_specs"]))
+        self.assertEqual(17, len(saved["rule_specs"]))
         self.assertEqual("packaging_certificate", saved["rule_specs"]["B001@3.1"]["execution_mode"])
         self.assertEqual(["front_weight", "back_weight"], saved["rule_specs"]["R041@3.0"]["evidence_requirements"])
+        self.assertEqual(["first_page_material_number"], saved["rule_specs"]["R043@3.0"]["evidence_requirements"])
         self.assertNotIn("R001@3.0", saved["rule_specs"])
         fields = decision_fields(Decision.failed("fixture_network_error"))
         self.assertEqual("fixture_network_error", fields["error_code"])
