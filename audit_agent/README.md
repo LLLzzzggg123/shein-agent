@@ -146,11 +146,13 @@ B001 是官方给「可充电桌面灯包装型号与关联证明文件核验」
 
 ## 进阶规则的结构化审核
 
-新构建默认启用已实现的三十五条进阶规则：公开开发集涉及的十条、F08 的 R043–R047 五条证明文件规则，以及 F02/F03/F06/F07 的二十条纯文本、格式、数值和条件规则。每个版本在所属官方规则族的 `RULES` 中登记取证字段和判断函数，再由 [`advanced/catalog.py`](business_rules/advanced/catalog.py) 汇总并检查重复。以 R041 为例，模型抄写正反面重量和单位，F07 的 `decide_r041` 核对来源、换算单位并按最大值的 1% 做精确比较。 [F07 参数与数值关系](business_rules/advanced/f07_numeric_relations.py)
+新构建默认启用 R001–R060 的全部进阶规则。每个版本在所属官方规则族的 `RULES` 中登记取证字段和判断函数，由 [catalog.py](business_rules/advanced/catalog.py) 汇总并检查重复。所有规则共用 `decide(task, facts) -> Check`。示例中的 R041 由模型抄写正反面重量和单位，再由 `decide_r041` 核对来源、换算和比较。
 
-在构建配置中，可把 `advanced_structured_rules` 设为要启用的完整版本列表，如 `["R014@3.0", "R041@3.0"]`，或使用空列表复跑直接审核。进阶规则取证使用整页引用。原始响应、结构化事实及触发条款分别记录在 `.trace.jsonl` 的 `advanced_evidence`、`advanced_rule_engine` 阶段。
+`Rule.applicability` 在取证前判断适用性。仅凭申报或材料清单即可作出业务结论时，`Rule.precheck` 返回一个 `Check` 并记录 `advanced_precheck` 轨迹。多对象取证可用 `record_field`，每条记录的材料页须出现在该字段的引用中。
 
-F08 的 R043–R047 覆盖证明文件首页编号、有效期覆盖、覆盖型号、作废优先和版本一致。F02/F03/F06/F07 的二十条规则覆盖型号身份、字段格式、地址/日期、警示文案、组装步骤、容量/重量/高度、填充物百分比和生产窗口。带条件适用性的规则通过 `Rule.applicability` 先返回 `not_applicable`/`unknown`；R017/R032 在取证后返回 `not_applicable`。公开开发集没有这些规则的样例，测试使用固定事实和管线 mock；隐藏集上的取证质量仍需实际材料验证。本批记录见[迭代 004](../docs/iterations/2026-11-30-f02-f07-rules.md)。
+R023、R024、R027 和 R030 使用 [visual_measurement.py](tools/visual_measurement.py)。模型给出候选区域，Pillow 在原图上测量文字跨度、图形中心和像素高度。复杂背景、遮挡或依赖缺失导致无法可靠测量时返回未知。已有规则的其他取证流程仍可只用标准库。
+
+在构建配置中可用 `advanced_structured_rules` 指定启用的版本，例如 `["R014@3.0", "R041@3.0"]`。空列表使进阶规则走直接审核。模型原始响应与解析后的事实分别记录在 `advanced_evidence`、`advanced_rule_engine` 阶段。
 
 ## 修改和扩展
 

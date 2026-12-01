@@ -15,6 +15,7 @@ from ..business_rules.checks import FAIL, NOT_APPLICABLE, PASS, UNKNOWN
 from ..business_rules.decision import Decision
 from ..business_rules.evidence_schema import B001Evidence, Fact, decode_b001_evidence
 from ..business_rules.packaging_certificate import applicability, decide_b001
+from ..tools.visual_measurement import measure_fact_regions
 
 
 def audit_b001(run, structured):
@@ -53,6 +54,10 @@ def audit_advanced(run, artifact):
                                         reason or f"{key} 适用性为 {outcome}")
             _trace_decision(run, "advanced_applicability", artifact.source_sha256, None, result)
             return run.validate(result)
+    if rule.precheck is not None:
+        check = rule.precheck(run.task)
+        if check is not None:
+            return _advanced_result(run, artifact, check, {}, "advanced_precheck")
     if run.materials:
         metadata = run.context.metadata
         context = {name: metadata[name] for name in ("material_context", "target_field") if name in metadata}
@@ -62,10 +67,19 @@ def audit_advanced(run, artifact):
             return decode_facts(reply, rule, pages, contracts)
 
         facts = run.agents["evidence"].extract(run, prompt, "advanced_evidence", decode, attempts=2)
+        measurements = {name: field.measure_boxes for name, field in rule.fields.items()
+                        if field.measure_boxes and facts[name].observed}
+        if measurements:
+            text_regions = {name for name in measurements if rule.fields[name].text_regions}
+            facts.update(measure_fact_regions(facts, measurements, run.load_images(), text_regions=text_regions))
     else:
         facts = {name: Fact(name, "not_inspected", None) for name in rule.fields}
 
-    check = rule.decide(run.task, facts)
+    return _advanced_result(run, artifact, rule.decide(run.task, facts), facts, "advanced_rule_engine")
+
+
+def _advanced_result(run, artifact, check, facts, stage):
+    key = run.rule_key
     checks = [{"clause_id": check.clause, "result": check.status, "detail": check.detail,
                "evidence": check.evidence(), "rule_quote": artifact.text}]
     if check.status == NOT_APPLICABLE:
@@ -76,7 +90,7 @@ def audit_advanced(run, artifact):
         result = Decision.completed(label, "applicable", f"advanced_{check.status}",
                                     f"{key}：{check.detail}",
                                     _references(run.materials, check, facts), checks=checks)
-    _trace_decision(run, "advanced_rule_engine", artifact.source_sha256,
+    _trace_decision(run, stage, artifact.source_sha256,
                     {name: asdict(fact) for name, fact in facts.items()}, result)
     return run.validate(result)
 

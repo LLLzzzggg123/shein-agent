@@ -35,7 +35,7 @@ class ToolTests(unittest.TestCase):
 
     def test_injected_ocr_falls_back_to_image_after_need_image(self):
         rules = [rule for rule in RULES if rule["rule_id"] == "R001"]
-        policy = build_policy(rules, CONFIG) | {"artifact_version": "offline"}
+        policy = build_policy(rules, CONFIG | {"advanced_structured_rules": []}) | {"artifact_version": "offline"}
         plan = {"route": "ocr", "keywords": ["型号"], "fallback": "需要看原图",
                 "evidence": [{"fact": "包装型号", "source": "包装正面", "kind": "text"}]}
         lookup = Mock(return_value=plan)

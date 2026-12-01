@@ -2,7 +2,7 @@
 
 这是 SHEIN AI 创新挑战赛 O2「AI 商品审核官」的参赛项目。每条任务提供商品申报、图片材料和指定规则版本。Agent 结合公用总则和补充说明，输出审核结论、适用性、理由，以及可定位到材料和页码的证据。[赛事官网](https://careers.shein.cn/ai-challenge)
 
-自研入口提供规则构建 `build`、批量审核 `infer` 和本地自评 `evaluate`。官方规则文件有 **61 个业务规则编号、62 个规则版本**，包括 B001 包装标签与证明核验的 3.0、3.1 两个版本和 R001–R060。公开开发集覆盖其中 **11 个业务规则、12 个规则版本**。当前已为 **37 个规则版本**实现结构化路线：公开开发集 12 个版本、F08 的 R043–R047、F02/F03/F06/F07 的 20 条纯文本/格式/数值规则；其余 **25 个进阶规则版本**由模型直接审核。
+自研入口提供规则构建 `build`、批量审核 `infer` 和本地自评 `evaluate`。官方规则文件有 **61 个业务规则编号、62 个规则版本**，包括 B001 包装标签与证明核验的 3.0、3.1 两个版本和 R001–R060。公开开发集覆盖其中 **11 个业务规则、12 个规则版本**。默认启用全部 **62 个规则版本**的结构化路线。需要对照实验时，可在构建配置里选定哪些规则走结构化路线。
 
 ## 官方资料与自研工作
 
@@ -55,13 +55,13 @@ python3 -m audit_agent → __main__.py → cli.py
 
 #### 结构化审核 · 模型取证，代码判定
 
-默认覆盖 B001 两个版本和 35 条已实现的进阶规则（公开开发集 10 条 + F08 5 条 + F02/F03/F06/F07 20 条）。B001 先在本地判断适用性，适用且有材料时才调用模型。进阶规则有材料时直接取证。**`EvidenceAgent.extract()` 把该任务的原图和取证要求合在一次多模态 API 请求中**，默认模型是 `qwen3.7-flash`。取证回复格式错误时默认再请求一次。模型返回的事实、可读状态和材料来源由程序校验，随后对应的规则函数在本地给出结论。[结构化工作流](audit_agent/workflows/structured_audit.py) · [取证 Agent](audit_agent/agents/evidence_agent.py)
+默认覆盖 B001 两个版本和全部 60 条进阶规则。程序先判断可由申报和材料清单确定的适用性、冲突或缺件，在需要图片事实时调用模型。**`EvidenceAgent.extract()` 把该任务的原图和取证要求合在一次多模态 API 请求中**，默认模型是 `qwen3.7-flash`。取证回复格式错误时默认再请求一次。模型返回的事实、可读状态和材料来源由程序校验，随后对应的规则函数在本地给出结论。[结构化工作流](audit_agent/workflows/structured_audit.py) · [取证 Agent](audit_agent/agents/evidence_agent.py)
 
 以 R041 正背面重量为例，模型分别读出两面的数值、单位和出处。`decide_r041()` 核对来源、把读数换算成克，再比较差值是否超过较大重量的 1%。确认缺少标称重量和重量读不清会走不同的判定分支。[R041 判断函数](audit_agent/business_rules/advanced/f07_numeric_relations.py#L32)
 
 #### 直接审核 · 原图或 OCR，模型判定
 
-默认其余 25 条进阶规则走这条路线。**规则解读的 API 调用在 `RuleInterpreter.interpret()`**。使用普通构建产物且需要分流时，先查 `.rule-memory/`，未命中才调用模型解读规则原文、总则和补充说明。解读结构不合格时可再请求一次。预编译产物在推理时直接读冻结计划，预编译解读失败的版本走原图。缓存命中或读取冻结计划时，规则解读这一步调用 0 次 API。[直接审核流程](audit_agent/workflows/direct_audit.py) · [规则缓存](audit_agent/workflows/rule_plan_cache.py) · [规则解读](audit_agent/agents/rule_interpreter.py)
+在构建配置中指定 `advanced_structured_rules` 列表时，列表以外的进阶规则走这条路线。**规则解读的 API 调用在 `RuleInterpreter.interpret()`**。使用普通构建产物且需要分流时，先查 `.rule-memory/`，未命中才调用模型解读规则原文、总则和补充说明。解读结构不合格时可再请求一次。预编译产物在推理时直接读冻结计划，预编译解读失败的版本走原图。缓存命中或读取冻结计划时，规则解读这一步调用 0 次 API。[直接审核流程](audit_agent/workflows/direct_audit.py) · [规则缓存](audit_agent/workflows/rule_plan_cache.py) · [规则解读](audit_agent/agents/rule_interpreter.py)
 
 - **原图审核。** `AuditAgent.ask_image()` 发起一次多模态 API 请求，把规则、商品申报和该任务的全部图片交给模型。回复解析或协议校验失败时，可再请求一次。
 - **OCR 转录。** 默认 `conservative` 只在计划明确选 `ocr` 时调用 `QwenClient.read_image()`，每张图片单独请求一次 `qwen3.5-ocr`。全部 OCR 结果非空后，`AuditAgent.ask_ocr()` 再发一次审核模型请求，同步判断文字证据是否够用并给出结论。
@@ -142,23 +142,23 @@ python3 -m audit_agent evaluate --plugin quality \
 
 ### 已实现的结构化规则
 
-每条任务按指定的规则编号和版本独立审核。公用部分是官方《规则总则》和补充说明。官方评分把 B001 双版本放在基础闭环模块，R001–R060 放在进阶模块。下表按规则族列出当前已结构化的代码入口；未列出的 F01/F04/F05/F09/F10 其余版本仍走直接审核。
+每条任务按指定的规则编号和版本独立审核。公用部分是官方《规则总则》和补充说明。官方评分把 B001 双版本放在基础闭环模块，R001–R060 放在进阶模块。下表按规则族列出结构化判定的代码入口。
 
 | 规则族 | 已结构化规则版本 | 实现 |
 | --- | --- | --- |
 | B001 | 3.0、3.1 | [包装标签与证明核验](audit_agent/business_rules/packaging_certificate.py) |
-| F01 实拍证据完整性 | R005 | [F01](audit_agent/business_rules/advanced/f01_photo_evidence.py) |
+| F01 实拍证据完整性 | R001–R006 | [F01](audit_agent/business_rules/advanced/f01_photo_evidence.py) |
 | F02 商品身份与型号 | R007、R008、R009、R010、R011、R012 | [F02](audit_agent/business_rules/advanced/f02_product_identity.py) |
 | F03 字段完整性与格式 | R013、R014、R015、R016、R017、R018 | [F03](audit_agent/business_rules/advanced/f03_field_format.py) |
-| F04 标签位置与载体 | R021 | [F04](audit_agent/business_rules/advanced/f04_label_placement.py) |
-| F05 图形与视觉关系 | R026 | [F05](audit_agent/business_rules/advanced/f05_visual_relations.py) |
+| F04 标签位置与载体 | R019–R024 | [F04](audit_agent/business_rules/advanced/f04_label_placement.py) |
+| F05 图形与视觉关系 | R025–R030 | [F05](audit_agent/business_rules/advanced/f05_visual_relations.py) |
 | F06 警示与说明内容 | R031、R032、R033、R034、R035、R036 | [F06](audit_agent/business_rules/advanced/f06_warning_content.py) |
 | F07 参数与数值关系 | R037、R038、R039、R040、R041、R042 | [F07](audit_agent/business_rules/advanced/f07_numeric_relations.py) |
 | F08 证明文件结构与时效 | R043、R044、R045、R046、R047、R048 | [F08](audit_agent/business_rules/advanced/f08_certificate_validity.py) |
-| F09 跨材料关系核验 | R050 | [F09](audit_agent/business_rules/advanced/f09_cross_material_checks.py) |
-| F10 适用条件与规则边界 | R060 | [F10](audit_agent/business_rules/advanced/f10_rule_applicability.py) |
+| F09 跨材料关系核验 | R049–R054 | [F09](audit_agent/business_rules/advanced/f09_cross_material_checks.py) |
+| F10 适用条件与规则边界 | R055–R060 | [F10](audit_agent/business_rules/advanced/f10_rule_applicability.py) |
 
-带条件适用性的规则通过 `Rule.applicability` 先返回 `not_applicable` 或 `unknown`；R017/R032 会在取证后返回 `not_applicable`，不把“不适用”写成 `pass/applicable`。
+带条件适用性的规则可用 `Rule.applicability` 在取证前处理不适用或适用性未知。`Rule.precheck` 可处理申报或材料清单足以给出结论的情况，例如 R059 的同级冲突。R023、R024、R027 和 R030 的图像位置和尺寸测量使用 Pillow。没装 Pillow 或目标无法稳定测量时，相关几何证据保留未知。
 
 逐文件索引、工具参数与插件示例见 [Agent 开发指南](audit_agent/README.md)。
 

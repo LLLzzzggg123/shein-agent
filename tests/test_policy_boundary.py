@@ -24,6 +24,11 @@ class PolicyBoundaryTests(unittest.TestCase):
         self.assertEqual(62, len(policy.rules))
         self.assertIsInstance(policy.rules["B001@3.0"], PackagingRule)
         self.assertIsInstance(policy.rules["R041@3.0"], AdvancedRule)
+        self.assertIsInstance(policy.rules["R001@3.0"], AdvancedRule)
+        self.record = build_policy(RULES, CONFIG | {"advanced_structured_rules": ["R041@3.0"]}) | {
+            "artifact_version": "test"
+        }
+        policy = AuditPolicy.from_record(self.record)
         self.assertIsInstance(policy.rules["R001@3.0"], DirectRule)
         self.assertFalse(policy.rules["R001@3.0"].precompiled)
         self.record["rule_plans"] = {}
@@ -53,7 +58,7 @@ class PolicyBoundaryTests(unittest.TestCase):
     def test_advanced_rules_are_in_their_official_families(self):
         family_rows = CONTRACTS.read_rows(ROOT / "01_规则包" / "进阶规则60条.jsonl", False)
         rule_families = {f"{row['rule_id']}@{row['version']}": row["rule_family_id"] for row in family_rows}
-        self.assertEqual(35, len(ADVANCED_RULES))
+        self.assertEqual(set(rule_families), set(ADVANCED_RULES))
         for key, rule in ADVANCED_RULES.items():
             module = rule.decide.__module__.split(".")[-1]
             self.assertTrue(module.startswith(rule_families[key].lower() + "_"), (key, module))

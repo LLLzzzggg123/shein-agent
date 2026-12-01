@@ -56,8 +56,11 @@ def _rule_specs(packaging, advanced):
         rule = ADVANCED_RULES[key]
         applicability = ({"function": rule.applicability.__name__}
                          if rule.applicability is not None else {})
+        checks = ((rule.precheck.__name__, rule.decide.__name__) if rule.precheck is not None
+                  else (rule.decide.__name__,))
+        order = ("precheck", "rule_check") if rule.precheck is not None else ("rule_check",)
         spec = RuleSpec(rule_id, version, "advanced", artifact["source_sha256"], applicability,
-                        tuple(rule.fields), (rule.decide.__name__,), ("rule_check",))
+                        tuple(rule.fields), checks, order)
         specs[key] = spec.to_record()
     return specs
 
