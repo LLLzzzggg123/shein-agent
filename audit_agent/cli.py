@@ -15,6 +15,7 @@ from .contracts.official_protocol import load_official_tool
 from .io.usage_report import usage_paths
 from .plugins.registry import load_plugins
 from .tools import ToolRegistry
+from .tools.key_pool import configured_pool
 from .tools.qwen_client import QwenClient
 from .workflows.build import BuildWorkflow
 from .workflows.evaluate import EvaluateWorkflow
@@ -22,6 +23,7 @@ from .workflows.infer import InferWorkflow
 
 
 ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_PROTOCOL_DIR = ROOT / "02_协议与评分" / "校验工具"
 
 
 def load_env_file(path):
@@ -53,15 +55,15 @@ def protocol_directory():
     if pack:
         return Path(pack) / "02_协议与评分" / "校验工具"
     nested = ROOT / "O2_AI商品审核官_资料包" / "02_协议与评分" / "校验工具"
-    return nested if nested.is_dir() else ROOT / "02_协议与评分" / "校验工具"
+    return nested if nested.is_dir() else DEFAULT_PROTOCOL_DIR
 
 
 def make_client(policy, events, *, require_key=True):
-    key = os.environ.get("OPENAI_API_KEY", "").strip()
-    if require_key and not key:
-        raise ValueError("请在 .env 或运行环境设置 OPENAI_API_KEY")
-    return QwenClient(key, events, ocr_prompt=policy["prompts"]["ocr_transcription"],
-                      rule_prompt=policy["prompts"]["rule_analysis"])
+    pool = configured_pool()
+    if require_key and not pool.available():
+        raise ValueError("请先配置 API 密钥槽位，或在 .env 或运行环境设置 OPENAI_API_KEY")
+    return QwenClient("", events, ocr_prompt=policy["prompts"]["ocr_transcription"],
+                      rule_prompt=policy["prompts"]["rule_analysis"], key_pool=pool)
 
 
 def make_tools(policy, events, *, require_key=True):

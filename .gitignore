@@ -20,3 +20,5 @@ __pycache__/
 .env
 .env.*
 !.env.example
+/var/
+/token.md

@@ -10,7 +10,7 @@ B001 先用申报判断适用性，需要视觉证据时才读取原图。已迁
 import json
 from dataclasses import asdict
 
-from ..business_rules.advanced.catalog import RULES as ADVANCED_RULES, decode_facts
+from ..business_rules.advanced.catalog import decode_facts, registered_rule
 from ..business_rules.checks import FAIL, NOT_APPLICABLE, PASS, UNKNOWN
 from ..business_rules.decision import Decision
 from ..business_rules.evidence_schema import B001Evidence, Fact, decode_b001_evidence
@@ -41,7 +41,7 @@ def _extract_b001(run, rule):
 
 def audit_advanced(run, artifact):
     key = run.rule_key
-    rule = ADVANCED_RULES[key]
+    rule = registered_rule(key, artifact.variant)
     if rule.applicability is not None:
         outcome, reason = rule.applicability(run.task)
         if outcome not in ("applicable", "not_applicable", "unknown"):
@@ -66,7 +66,8 @@ def audit_advanced(run, artifact):
         def decode(reply, pages, contracts):
             return decode_facts(reply, rule, pages, contracts)
 
-        facts = run.agents["evidence"].extract(run, prompt, "advanced_evidence", decode, attempts=2)
+        stage = "advanced_visual_relation" if artifact.variant == "visual_relation" else "advanced_evidence"
+        facts = run.agents["evidence"].extract(run, prompt, stage, decode, attempts=2)
         measurements = {name: field.measure_boxes for name, field in rule.fields.items()
                         if field.measure_boxes and facts[name].observed}
         if measurements:

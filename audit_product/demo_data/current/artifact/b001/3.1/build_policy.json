@@ -1,0 +1,90 @@
+{
+  "rule_id": "B001",
+  "rule_version": "3.1",
+  "source_sha256": "42ceaff58e295838d378e4df844d4ec597e0308f1bef9a9b7e4726e5327770d0",
+  "implementation_mode": "evidence_based",
+  "dependencies": {
+    "agents/__init__.py": "08032cd7f50fa57c5673f047f2e78c6c765cb3f93b6e28bf676aa5c811bf287e",
+    "agents/audit_agent.py": "ba8afc0c0e1159764d6374640ef54ce469a06712a60ada249285bed05b1c534a",
+    "agents/evidence_agent.py": "5ffe2a82e44b47c9869b500cc9d87466b10f3398f432a57d6d4df872ee3edead",
+    "agents/prompts.py": "3f16dedc8f6fbf0f5d3a7dce5a1f1cec77d6512f778c175a1c6c28612ee5db65",
+    "agents/rule_interpreter.py": "400fa6c6692b0a6c833fc00c68f06d2eeb27519e4f81fcab492536d167c3dfd6",
+    "business_rules/__init__.py": "3ccd9cf79cc50b3cddfa990938c02f58af924b38f056dc1ecf781bfe26a8ffc0",
+    "business_rules/advanced/__init__.py": "cc7398c58d02b7e8367a28e5abab5fb322ae8846fa8353fdf5c7047e8b5fc0fa",
+    "business_rules/advanced/catalog.py": "efc056c404321c7e489667fc59ed6a0e973cbdb6108dba0d7574981c1513d5e8",
+    "business_rules/advanced/f01_photo_evidence.py": "b6041b88852b5d4663037b0112c30377448ccb005a0ceabc85655c3e8ef66209",
+    "business_rules/advanced/f02_product_identity.py": "91056369271ec69038608fcb324c933e38248e1975da21971826dbdb6df5851c",
+    "business_rules/advanced/f03_field_format.py": "c3b8689b7f55f2ac620388b72261b207f1b4c14bd12b25f139e66a05cf6accdb",
+    "business_rules/advanced/f04_label_placement.py": "2346906ab8f5b52bf1b3ac1b15f7bfa100c677ccf86d2c4b3bf7f885ede4eeba",
+    "business_rules/advanced/f05_visual_relations.py": "e368117ed2b010cd5c8bd17632339633a985111659ec289f5ff31466b4a3cfeb",
+    "business_rules/advanced/f06_warning_content.py": "ea3d84c0dd19d8b3b2797a88864151b98fadc9da0323246ed2b9a6df4c871bf8",
+    "business_rules/advanced/f07_numeric_relations.py": "ebcd07001d3cc24408304efe399b81f84fdbadfc8d83b4d2828823f0315b89de",
+    "business_rules/advanced/f08_certificate_validity.py": "688b494129b27641c21005257d118e5f561319fdd2dee077ddcc5741332cdda1",
+    "business_rules/advanced/f09_cross_material_checks.py": "918e6f7fe54cb1bf96b86ada4eac233d76d288bbbc3393d51a70f302666cc9aa",
+    "business_rules/advanced/f10_rule_applicability.py": "e620a59d7bf0bdaa4108e425891d0867c267c1b8f363efd8159ca576bc5dd1f1",
+    "business_rules/advanced/rule_definition.py": "462cceeae0553829917629d97b15406e780d752cd5b9cf0ff0ea5d299a65ad3e",
+    "business_rules/advanced/visual_relationships.py": "f7df211109381797dd7d98efa20ffd7afbe5c9f46d6e8841b6e361c76c241f25",
+    "business_rules/audit_policy.py": "52c3c6b958c81b42d9d72bd6cc6821c18b21dc5cd3a826c0987fc9b8688d29b1",
+    "business_rules/capabilities.py": "57e30b68c8e26cfe658f198c576e0d0a4720ca6b54f53b8602b4020750f8d4b4",
+    "business_rules/checks.py": "dfb79254fcf38b93c4850d87371871f3499e566521f183d4bc11592a35144448",
+    "business_rules/comparisons.py": "f4562ec0d01e751ca3930abf32819355618c7860878e653baffc2dbd677d2f7f",
+    "business_rules/decision.py": "c0829e7e1215c3a88f1120a874d16eb887cda38fabd3c60c17b1b7536ade222e",
+    "business_rules/evidence_schema.py": "2cef6cae6f0e5ebcc7d240fbe17f25bb0f5a31ea860348ce4488ed3d4a14b8d3",
+    "business_rules/packaging_certificate.py": "9ca88aa827cc336f41c60578594d9c6dae619a8c9a1494f9672d1d84033e87ee",
+    "business_rules/rule_plan.py": "c3df3e01c107980b8dd64d9dba9ff88741480ed2218c788c65a678c616148a07",
+    "business_rules/rule_spec.py": "6ecdbea2f79314cc922e608f860dfc82d5e75d65790a5cd71e1f80619029ddaa",
+    "cli.py": "d2b37895250d3c4e0452f93a45c13a7826e158162610382285f53e24203c148c",
+    "contracts/__init__.py": "c37a6cb489f1e1bd8775a15f0569a2db9956c5a8a234e16f84f8310b4a2cb387",
+    "contracts/official_protocol.py": "f05fcb0bbd28732b511f5176dc6a6b974d687511321cf3d9674f262d7d9f0ac3",
+    "core/__init__.py": "348d6480b4b32dd3cd6ef6cedb705f43071c5916d4ea1f3134c9c50bea1f2980",
+    "core/context.py": "0575e6b9c012f3b298f2b887556634371906559b2d74ff8601aed36e2601fa75",
+    "core/registry.py": "edb3359f6bc1879e75fb9f9ced44a87be0186846587ee5ff6b6c59b7424b52c7",
+    "io/rule_artifacts.py": "5c0c667d4e579e99d87aef9e0c1a0553f5a245da640be39630f43721578ff3df",
+    "tools/__init__.py": "26d33846b8a412bc7c943842065ccede74c7d5fdc5a9fdbd67b27bb74199d042",
+    "tools/base.py": "52dac459105b97fe87e0c8f494710620da9efdced769dc81ac3649e38998c36a",
+    "tools/image_loader.py": "65316111127b1e23aca41598dc15346bf13a69cd07888c08849d04071374bb8d",
+    "tools/qwen_client.py": "c50fc6ff573c4cb223c98c0b3bcbb44cf4a46b4c176bda4f8f6ae445be47365c",
+    "tools/registry.py": "3b48e04dd34c9de83d3e805d4cdba93bff1dd0f8be78ddcb0501982d387ea236",
+    "tools/visual_measurement.py": "8cb7adf76549d28c309b7ec5781f4df7f69d08f9ae13d55b78ad26ed44a65e42",
+    "workflows/__init__.py": "59c945c1c644773cc388cceedfd2d9a829c4160475ee1a0fd493f9f7d8645f48",
+    "workflows/audit_pipeline.py": "c28d7f31f90eaadf05916af94fbe6a8ebf5fbebfb46e5cd29a978ad99d82294f",
+    "workflows/build.py": "f9125341e15f9e82a6813d9ab2183c37a20f5168a0a2043ee8ef88b29bcac016",
+    "workflows/direct_audit.py": "a58ce6a1f92289a51daa0a9ede7244cb69933bdd976856716b13665e403e8359",
+    "workflows/evaluate.py": "60ee45657a19fe4e84c7cc6841ede7e4f48f5fd47a5e31cca89eabc233f95ce4",
+    "workflows/infer.py": "a2e1127f2368daf9a56af8334709ed2c0aaf6aa0ea4ac89538611c1cef95a52a",
+    "workflows/rule_plan_cache.py": "b50e20c717c47a7f183e9554da3c404831a2982a1ab7e766e8c4c6df4ddecf75",
+    "workflows/structured_audit.py": "e99c75db4d0c832822b252cc2b4a652cf5475809a740ce3af9511e999b779555"
+  },
+  "model_and_tool_config": {
+    "model": "qwen3.7-flash",
+    "route": "image",
+    "fact_extraction_retries": 1
+  },
+  "data_requirements": [
+    "申报信息",
+    "包装实拍与附签视图",
+    "关联证明各页"
+  ],
+  "labeling_plan": "逐实体标注原始字段、可读性、作废标记、同标签归属及连接，保留材料与源页",
+  "atomic_capabilities": [
+    "normalize_text",
+    "normalize_model",
+    "parse_date",
+    "exact_threshold",
+    "material_conflict",
+    "cross_material_match",
+    "decision_resolver"
+  ],
+  "quality_gates": [
+    "双版本同证据边界",
+    "逐条款离线回归",
+    "官方输出协议校验"
+  ],
+  "promotion_conditions": [
+    "冻结的同批任务对照无新增联合错误"
+  ],
+  "rollback_conditions": [
+    "出现新增联合错误或执行错误时切回上一个构建产物"
+  ],
+  "engine_sha256": "ab1be44bb3f06e9159326ecc5972883e294701134b3a1e0e50fc36625a9a1214"
+}

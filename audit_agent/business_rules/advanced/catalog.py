@@ -14,6 +14,7 @@ from .f07_numeric_relations import RULES as F07
 from .f08_certificate_validity import RULES as F08
 from .f09_cross_material_checks import RULES as F09
 from .f10_rule_applicability import RULES as F10
+from .visual_relationships import VISUAL_RULES
 
 
 RULES = {}
@@ -72,8 +73,23 @@ def decode_facts(reply, rule, materials, contracts):
     return facts
 
 
-def rule_artifact(key, source):
-    rule = RULES[key]
+def registered_rule(key, variant="facts"):
+    if variant == "facts":
+        return RULES[key]
+    if variant == "visual_relation":
+        return VISUAL_RULES[key]
+    raise ValueError(f"未知进阶判定方案 {variant}")
+
+
+def rule_artifact(key, source, *, variant="facts"):
+    rule = registered_rule(key, variant)
     if hashlib.sha256(source.encode("utf-8")).hexdigest() != rule.source_hash:
         raise ValueError(f"{key} 原文与已实现的公开版本不一致")
-    return {"source_sha256": rule.source_hash, "prompt": extraction_prompt(rule)}
+    prompt = extraction_prompt(rule)
+    artifact = {"source_sha256": rule.source_hash, "prompt": prompt}
+    if variant == "visual_relation":
+        artifact.update(variant=variant, prompt=(
+            "这是视觉关系判断。直接观察各字段要求的关系，指出原图上的可见依据。"
+            "按指定的关系状态返回，不给整条规则的最终审核标签。\n" + prompt
+        ))
+    return artifact

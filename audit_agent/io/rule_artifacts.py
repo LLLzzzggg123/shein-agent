@@ -14,10 +14,11 @@ from pathlib import Path
 
 from ..agents.prompts import (AUDIT_FORMAT, B001_EVIDENCE_PROMPT, IMAGE_INSTRUCTIONS,
                               OCR_AUDIT_INSTRUCTIONS, OCR_TRANSCRIPTION_PROMPT, RULE_ANALYSIS_PROMPT)
-from ..business_rules.advanced.catalog import RULES as ADVANCED_RULES, rule_artifact
+from ..business_rules.advanced.catalog import RULES as ADVANCED_RULES, VISUAL_RULES, registered_rule, rule_artifact
 from ..business_rules.audit_policy import AuditPolicy
 from ..business_rules.packaging_certificate import build_spec, compile_sop
 from ..business_rules.rule_spec import RuleSpec
+from ..config import audit_model
 from ..contracts.official_protocol import write_json
 from ..tools import ToolRegistry
 
@@ -36,7 +37,7 @@ def _runtime_dependencies():
     package = Path(__file__).resolve().parents[1]
     code = [source for name in ("agents", "business_rules", "contracts", "core", "tools", "workflows")
             for source in (package / name).rglob("*.py")]
-    code.extend((package / "cli.py", package / "io" / "rule_artifacts.py"))
+    code.extend((package / "cli.py", package / "config.py", package / "io" / "rule_artifacts.py"))
     return {source.relative_to(package).as_posix(): hashlib.sha256(source.read_bytes()).hexdigest()
             for source in sorted(code)}
 
@@ -53,7 +54,7 @@ def _rule_specs(packaging, advanced):
         specs[key] = spec.to_record()
     for key, artifact in advanced.items():
         rule_id, version = key.split("@", 1)
-        rule = ADVANCED_RULES[key]
+        rule = registered_rule(key, artifact.get("variant", "facts"))
         applicability = ({"function": rule.applicability.__name__}
                          if rule.applicability is not None else {})
         checks = ((rule.precheck.__name__, rule.decide.__name__) if rule.precheck is not None
@@ -79,7 +80,7 @@ def build_policy(rules, config, model=None):
     if not indexed:
         raise ValueError("规则文件为空")
     policy = {"rules": indexed, "general": config.get("general", ""), "supplement": config.get("supplement", ""),
-              "model": model or config.get("model") or "qwen3.7-flash", "prompts": DEFAULT_PROMPTS.copy()}
+              "model": model or config.get("model") or audit_model(), "prompts": DEFAULT_PROMPTS.copy()}
     if any(not isinstance(policy[k], str) for k in ("model", "general", "supplement")):
         raise ValueError("model、general 和 supplement 须为字符串")
     dependencies = _runtime_dependencies()
@@ -100,7 +101,15 @@ def build_policy(rules, config, model=None):
         selection = ADVANCED_RULES
     elif not isinstance(selection, list) or any(not isinstance(key, str) or key not in ADVANCED_RULES for key in selection):
         raise ValueError("advanced_structured_rules 须为 all 或已实现的规则版本列表")
-    advanced = {key: rule_artifact(key, indexed[key]) for key in selection if key in indexed}
+    enabled = {key for key in selection if key in indexed}
+    visual = config.get("advanced_visual_relation_rules", [])
+    if visual == "all":
+        visual = enabled & VISUAL_RULES.keys()
+    elif (not isinstance(visual, list)
+          or any(not isinstance(key, str) or key not in VISUAL_RULES or key not in enabled for key in visual)):
+        raise ValueError("advanced_visual_relation_rules 须为 all 或已启用的视觉关系规则版本列表")
+    advanced = {key: rule_artifact(key, indexed[key], variant="visual_relation" if key in visual else "facts")
+                for key in selection if key in enabled}
     if advanced:
         policy["advanced_rules"] = advanced
         policy["advanced_dependencies"] = dependencies
@@ -216,7 +225,9 @@ def load_audit_artifact(directory, contracts, path_digest):
     if advanced and policy.get("advanced_dependencies") != dependencies:
         raise ValueError("进阶规则的运行代码与构建产物的依赖不同，请用当前代码重新 build")
     if any(
-        key not in policy["rules"] or key not in ADVANCED_RULES or frozen != rule_artifact(key, policy["rules"][key])
+        key not in policy["rules"] or key not in ADVANCED_RULES
+        or (frozen.get("variant") == "visual_relation" and key not in VISUAL_RULES)
+        or frozen != rule_artifact(key, policy["rules"][key], variant=frozen.get("variant", "facts"))
         for key, frozen in advanced.items()
     ):
         raise ValueError("进阶规则产物与规则配置不一致")

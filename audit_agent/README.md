@@ -154,6 +154,8 @@ R023、R024、R027 和 R030 使用 [visual_measurement.py](tools/visual_measurem
 
 在构建配置中可用 `advanced_structured_rules` 指定启用的版本，例如 `["R014@3.0", "R041@3.0"]`。空列表使进阶规则走直接审核。模型原始响应与解析后的事实分别记录在 `advanced_evidence`、`advanced_rule_engine` 阶段。
 
+在构建配置中设 `"advanced_visual_relation_rules": "all"` 可对 12 条进阶规则启用视觉关系方案。也可指定子集，例如 `["R005@3.0"]`。模型直接判断两图是否属同一标签、固定件是否相连等局部关系，并记录材料与可见依据。程序继续处理适用性、材料范围和最终结论。此方案的模型回复记录为 `advanced_visual_relation`。[视觉关系规则](business_rules/advanced/visual_relationships.py) · [配对实验入口](../experiments/compare_visual_relationships.py)
+
 ## 修改和扩展
 
 ### 添加或替换工具

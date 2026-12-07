@@ -61,6 +61,7 @@ class AdvancedRule:
     text: str
     source_sha256: str
     prompt: str
+    variant: str = "facts"
 
 
 @dataclass(frozen=True)
@@ -134,7 +135,10 @@ def _structured_route(key, text, value, packaging, advanced):
         return PackagingRule(text, deepcopy(sop), _text(config.get("model"), f"structured_rules.{key}.model"), retries)
     record = _object(advanced[key], f"advanced_rules.{key}")
     source = _check_source(key, record, spec)
-    return AdvancedRule(text, source, _text(record.get("prompt"), f"advanced_rules.{key}.prompt"))
+    variant = record.get("variant", "facts")
+    if variant not in ("facts", "visual_relation"):
+        raise ValueError(f"policy.advanced_rules.{key}.variant 无效")
+    return AdvancedRule(text, source, _text(record.get("prompt"), f"advanced_rules.{key}.prompt"), variant)
 
 
 def _check_source(key, artifact, spec):

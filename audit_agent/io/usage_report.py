@@ -139,7 +139,7 @@ class UsageMeter:
         self.started_at = datetime.datetime.now(datetime.timezone.utc)
         self._started = time.monotonic()
 
-    def record(self, *, audit_unit_id, stage, model, endpoint, usage, latency_ms, error=None):
+    def record(self, *, audit_unit_id, stage, model, endpoint, usage, latency_ms, error=None, key_slot=None):
         record = {
             "audit_unit_id": audit_unit_id,
             "stage": stage,
@@ -149,6 +149,8 @@ class UsageMeter:
             "latency_ms": round(float(latency_ms), 3),
             "error": error,
         }
+        if key_slot is not None:
+            record["key_slot"] = key_slot
         self.records.append(record)
         return record
 
@@ -158,7 +160,8 @@ class UsageMeter:
             if event.get("kind") == "api_call" and not event.get("replayed"):
                 self.record(audit_unit_id=event["audit_unit_id"], stage=event["stage"], model=event["model"],
                             endpoint=event["endpoint"], usage=event.get("usage"),
-                            latency_ms=event["latency_ms"], error=event.get("error"))
+                            latency_ms=event["latency_ms"], error=event.get("error"),
+                            key_slot=event.get("key_slot"))
 
     def summary(self, extra=None):
         finished_at = datetime.datetime.now(datetime.timezone.utc)
@@ -182,7 +185,8 @@ class UsageMeter:
             "error_calls": [
                 {"audit_unit_id": record["audit_unit_id"], "stage": record["stage"],
                  "model": record["model"], "endpoint": record["endpoint"],
-                 "error": record["error"], "latency_ms": record["latency_ms"]}
+                 "error": record["error"], "latency_ms": record["latency_ms"],
+                 **({"key_slot": record["key_slot"]} if "key_slot" in record else {})}
                 for record in self.records if record["error"]
             ],
         }
