@@ -3,21 +3,7 @@ set +x +v
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
-o2_key_file=~/.o2_keypool.env
-if [[ ! -f "$o2_key_file" ]]; then
-    o2_key_file=~/.o2_live.env
-fi
-if [[ ! -f "$o2_key_file" ]]; then
-    printf '%s\n' '未检测到密钥文件，将以演示模式启动'
-    exec ./scripts/run_demo.sh "$@"
-fi
-
-unset OPENAI_API_KEY
-set -a
-if ! source "$o2_key_file" >/dev/null 2>&1; then
-    printf '%s\n' '密钥文件无法加载，将以演示模式启动。请到「怎么用 / 名词解释」查看恢复步骤。'
-    exec ./scripts/run_demo.sh "$@"
-fi
-set +a
+# 由工作台先读取项目 .env，再使用同一套密钥路径与文件解析规则。
 export O2_KEYPOOL_ENABLED=1
-exec python -m streamlit run audit_product/app.py --server.headless true --server.address 127.0.0.1 --server.port 8502 "$@"
+o2_port="${O2_PORT:-8502}"
+exec "${PYTHON_CMD:-python3}" -m streamlit run audit_product/app.py --server.headless true --server.address 127.0.0.1 --server.port "$o2_port" "$@"

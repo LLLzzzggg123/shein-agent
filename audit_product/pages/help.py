@@ -6,7 +6,7 @@ import streamlit as st
 
 from audit_agent.config import ocr_model
 from audit_agent.tools.key_pool import QUEUE_MESSAGE, configured_pool
-from audit_product.services.live import KEY_SETUP_COMMAND, add_slot_command, check_connection
+from audit_product.services.live import add_slot_command, check_connection, key_setup_command, keypool_file
 from audit_product.views.navigation import page_button
 from audit_product.views.widgets import metrics, page_header
 
@@ -74,7 +74,7 @@ def show_connection_check():
             st.caption("更新下方 API 池中的槽位，重新读取配置后再运行连通自检。")
         elif result.status in ("missing_key", "invalid_key", "forbidden"):
             st.markdown("**① 在服务器终端执行下面的命令，然后粘贴有效密钥并回车。**")
-            st.code(KEY_SETUP_COMMAND, language="bash")
+            st.code(key_setup_command(), language="bash")
             st.markdown("**② 关闭当前工作台，在资料包根目录运行 `./scripts/run_live.sh` 重启。**")
             st.markdown("**③ 重开此页，再点「运行连通自检」。**")
 
@@ -121,7 +121,7 @@ def show_api_pool():
         slot = next((slot.number for slot in slots if slot.mask is None), slots[-1].number + 1)
         with st.expander("添加密钥"):
             st.markdown(
-                f"1. 打开服务器上的 `~/.o2_keypool.env` 填写 {slot} 号槽，或在 Bash 终端用下方命令写入。\n"
+                f"1. 打开服务器上的 `{keypool_file()}` 填写 {slot} 号槽，或在 Bash 终端用下方命令写入。\n"
                 "2. 点击「重新读取配置」。\n"
                 "3. 确认该槽显示密钥掩码，再运行连通自检。"
             )

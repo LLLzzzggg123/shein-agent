@@ -34,7 +34,7 @@
 
 ## 从 GitHub 检出后启动工作台
 
-把官方资料包的 `01_规则包/` 到 `04_最小对接样例/` 放到仓库根目录。从仓库根目录启动。
+在仓库根目录运行。可用 `O2_PACK` 指向外置资料包，也可将官方的 `01_规则包/` 至 `04_最小对接样例/` 放在仓库根目录。全新环境可用引导脚本安装锁定依赖。[全新环境部署](docs/PORTING.md)
 
 ```bash
 python -m pip install -r audit_product/requirements.txt

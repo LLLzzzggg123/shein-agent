@@ -22,3 +22,6 @@ __pycache__/
 !.env.example
 /var/
 /token.md
+/.venv/
+/.o2_keypool.env
+/.o2_live.env

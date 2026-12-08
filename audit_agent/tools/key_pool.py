@@ -63,13 +63,21 @@ def _read_legacy_key(path):
     return key
 
 
-def _read_configuration(path, *, use_pool, prefer_pool, legacy_key):
+def keypool_file():
+    return Path(os.environ.get("O2_KEYPOOL_FILE") or Path.home() / ".o2_keypool.env").expanduser()
+
+
+def live_env_file():
+    return Path(os.environ.get("O2_LIVE_ENV") or Path.home() / ".o2_live.env").expanduser()
+
+
+def _read_configuration(path, live_path, *, use_pool, prefer_pool, legacy_key):
     if use_pool:
         try:
             return read_slots(path), "pool"
         except FileNotFoundError:
             if prefer_pool and not legacy_key:
-                legacy_key = _read_legacy_key(path.with_name(".o2_live.env"))
+                legacy_key = _read_legacy_key(live_path)
     return dict.fromkeys(DEFAULT_SLOTS, "") | {1: legacy_key}, "legacy" if legacy_key else "demo"
 
 
@@ -250,16 +258,16 @@ def configured_pool(*, reload=False, prefer_pool=False):
     # explicitly select a legacy key unless run_live.sh enables pool priority.
     prefer_pool = prefer_pool or os.environ.get("O2_KEYPOOL_ENABLED") == "1"
     use_pool = legacy is None or (bool(key) and prefer_pool)
-    path = Path.home() / ".o2_keypool.env"
+    path, live_path = keypool_file(), live_env_file()
     concurrency = _positive(os.environ.get("O2_KEY_CONCURRENCY"), DEFAULT_CONCURRENCY, int)
     timeout = _positive(os.environ.get("O2_KEY_QUEUE_TIMEOUT"), DEFAULT_QUEUE_TIMEOUT, float)
-    source = (path, use_pool, prefer_pool, key, concurrency, timeout)
+    source = (path, live_path, use_pool, prefer_pool, key, concurrency, timeout)
     with _config_lock:
         if source == _source and not reload:
             return _pool
         error = None
         try:
-            slots, mode = _read_configuration(path, use_pool=use_pool, prefer_pool=prefer_pool, legacy_key=key)
+            slots, mode = _read_configuration(path, live_path, use_pool=use_pool, prefer_pool=prefer_pool, legacy_key=key)
         except (OSError, ValueError):
             if source == _source:
                 _pool.flag_config_error()

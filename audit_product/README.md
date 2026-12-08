@@ -22,7 +22,7 @@ conda run --no-capture-output -n base streamlit run audit_product/app.py --serve
 )
 ```
 
-在资料包根目录执行 `./scripts/run_live.sh`。脚本优先加载 `~/.o2_keypool.env`，池文件缺失时加载 `~/.o2_live.env`，两者都缺失则启动演示模式。现场只需演示时，执行 `./scripts/run_demo.sh`。两种脚本都默认监听 `127.0.0.1:8502`，可在命令末尾添加 Streamlit 参数，例如 `--server.port 8503`。
+从项目根目录执行 `./scripts/run_live.sh`。工作台先读取项目 `.env`，然后优先读取密钥池文件，缺少池文件时读取单密钥文件。两条路径可用 `O2_KEYPOOL_FILE` 和 `O2_LIVE_ENV` 覆盖。演示模式可运行 `./scripts/run_demo.sh`。两种脚本默认监听 `127.0.0.1:8502`，可用 `O2_PORT` 或 Streamlit 的 `--server.port` 参数修改端口。[全新环境部署](../docs/PORTING.md)
 
 打开侧栏「怎么用 / 名词解释」，点「运行连通自检」，确认审核端点可达、模型已回应。页面显示审核模型、密钥掩码和单次往返耗时。
 
@@ -39,20 +39,10 @@ conda run --no-capture-output -n base streamlit run audit_product/app.py --serve
 
 部署后可在 Bash 终端运行以下命令做端到端验证。脚本先自检，再用公开样例执行一次实时审核，在临时数据库中核对结论和用量。密钥缺失或网关返回 401 时，脚本打印原因并以状态码 2 跳过。
 
+在终端导出与工作台相同的资料包和密钥路径后运行。
+
 ```bash
-(
-  set +x +v
-  unset OPENAI_API_KEY
-  set -a
-  if [[ -f ~/.o2_keypool.env ]]; then
-    source ~/.o2_keypool.env >/dev/null 2>&1 || exit 2
-  elif [[ -f ~/.o2_live.env ]]; then
-    source ~/.o2_live.env >/dev/null 2>&1 || exit 2
-  fi
-  set +a
-  export O2_KEYPOOL_ENABLED=1
-  python scripts/verify_live.py
-)
+O2_KEYPOOL_ENABLED=1 python scripts/verify_live.py
 ```
 
 ## API 池

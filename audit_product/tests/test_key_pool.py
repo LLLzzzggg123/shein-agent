@@ -220,6 +220,28 @@ class KeyPoolTest(unittest.TestCase):
         self.assertEqual(client.key_pool.snapshot().mode, "legacy")
         self.assertEqual(gateway.calls, {KEYS[0]: 1, KEYS[1]: 1})
 
+    def test_custom_credential_paths_refresh_single_key_and_pool(self):
+        folder = self.path.parent / "config with spaces"
+        folder.mkdir()
+        first = folder / "first.env"
+        second = folder / "second.env"
+        pool_path = folder / "pool.env"
+        first.write_text(f"OPENAI_API_KEY={KEYS[0]}\n", encoding="utf-8")
+        second.write_text(f"OPENAI_API_KEY={KEYS[1]}\n", encoding="utf-8")
+        os.environ.update(O2_KEYPOOL_ENABLED="1", O2_KEYPOOL_FILE=str(pool_path), O2_LIVE_ENV=str(first))
+        pool = configured_pool()
+        self.assertEqual(pool.snapshot().mode, "legacy")
+        self.assertEqual(pool.snapshot().slots[0].mask, "one…")
+
+        os.environ["O2_LIVE_ENV"] = str(second)
+        self.assertIs(configured_pool(), pool)
+        self.assertEqual(pool.snapshot().slots[0].mask, "two…")
+
+        pool_path.write_text(f"OPENAI_API_KEY_1={KEYS[2]}\n", encoding="utf-8")
+        self.assertIs(configured_pool(reload=True), pool)
+        self.assertEqual(pool.snapshot().mode, "pool")
+        self.assertEqual(pool.snapshot().slots[0].mask, "thr…")
+
     def test_wait_timeout_has_no_http_attempt_and_reload_keeps_counters(self):
         self.write_keys(KEYS[0])
         os.environ["O2_KEY_QUEUE_TIMEOUT"] = "0.02"

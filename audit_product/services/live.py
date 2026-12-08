@@ -1,9 +1,10 @@
 """Check the configured audit model without submitting an audit job."""
 
 from dataclasses import dataclass
+from shlex import quote
 
 from audit_agent.config import audit_model
-from audit_agent.tools.key_pool import QUEUE_TIMEOUT_MESSAGE, configured_pool
+from audit_agent.tools.key_pool import QUEUE_TIMEOUT_MESSAGE, configured_pool, keypool_file, live_env_file
 from audit_agent.tools.qwen_client import APIRequestError, POOL_ERROR_MESSAGES, QwenClient
 
 
@@ -19,23 +20,28 @@ MESSAGES = {
     "queue_timeout": QUEUE_TIMEOUT_MESSAGE,
 }
 
-KEY_SETUP_COMMAND = """(
+
+def key_setup_command():
+    """Generate the shell command for setting up a single key."""
+    path = quote(str(live_env_file().absolute()))
+    return f"""(
   set +x +v
   umask 077
   read -rsp '粘贴你的千问密钥，输入不会显示：' o2_key && printf '\\n' &&
-    touch ~/.o2_live.env && chmod 600 ~/.o2_live.env &&
-    printf 'OPENAI_API_KEY=%q\\n' "$o2_key" > ~/.o2_live.env
+    touch {path} && chmod 600 {path} &&
+    printf 'OPENAI_API_KEY=%q\\n' "$o2_key" > {path}
 )"""
 
 
 def add_slot_command(slot):
+    path = quote(str(keypool_file().absolute()))
     return f"""(
   set +x +v
   umask 077
   # 写入格式 OPENAI_API_KEY_{slot}=<你的千问密钥>
   read -rsp '粘贴你的千问密钥，输入不会显示：' o2_key && printf '\\n' &&
-    [[ -n "$o2_key" ]] && touch ~/.o2_keypool.env && chmod 600 ~/.o2_keypool.env &&
-    printf '\\nOPENAI_API_KEY_{slot}=%q\\n' "$o2_key" >> ~/.o2_keypool.env
+    [[ -n "$o2_key" ]] && touch {path} && chmod 600 {path} &&
+    printf '\\nOPENAI_API_KEY_{slot}=%q\\n' "$o2_key" >> {path}
 )"""
 
 
