@@ -12,11 +12,12 @@ from audit_agent.tools import ToolRegistry
 from audit_product.services.rules import RuleService
 from audit_product.services.runs import AUDIT_UNIT, RULE_ID, RULE_VERSION, RunService
 from audit_product.storage import ProductStore, UnitSpec, open_database
+from audit_product.tests.support import enter
 
 
 class WorkbenchTest(unittest.TestCase):
     def setUp(self):
-        temporary = self.enterContext(TemporaryDirectory())
+        temporary = enter(self, TemporaryDirectory())
         self.db = Path(temporary) / "product.sqlite"
         self.rules = RuleService(self.db)
         self.runs = RunService(self.db)

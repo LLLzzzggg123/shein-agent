@@ -12,7 +12,7 @@ from audit_agent.business_rules.audit_policy import AdvancedRule, AuditPolicy, D
 from audit_agent.io.rule_artifacts import build_policy
 from audit_agent.workflows.audit_pipeline import AuditPipeline
 
-from test_packaging_certificate import CONFIG, CONTRACTS, ROOT, RULES
+from test_packaging_certificate import CONFIG, CONTRACTS, PACK, ROOT, RULES
 
 
 class PolicyBoundaryTests(unittest.TestCase):
@@ -56,7 +56,7 @@ class PolicyBoundaryTests(unittest.TestCase):
                     AuditPolicy.from_record(record)
 
     def test_advanced_rules_are_in_their_official_families(self):
-        family_rows = CONTRACTS.read_rows(ROOT / "01_规则包" / "进阶规则60条.jsonl", False)
+        family_rows = CONTRACTS.read_rows(PACK / "01_规则包" / "进阶规则60条.jsonl", False)
         rule_families = {f"{row['rule_id']}@{row['version']}": row["rule_family_id"] for row in family_rows}
         self.assertEqual(set(rule_families), set(ADVANCED_RULES))
         for key, rule in ADVANCED_RULES.items():

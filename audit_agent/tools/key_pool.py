@@ -194,10 +194,13 @@ class KeyPool:
                 if queued:
                     self._waiting -= 1
 
-    def release(self, lease, *, rate_limited, http_429, succeeded):
+    def release(self, lease, *, rate_limited, http_429, succeeded, auth_failed=False):
         with self._condition:
             state = lease.credential
             state.in_flight -= 1
+            if auth_failed and lease.pooled and self._slots.get(lease.slot) is state:
+                # 401/403 通常不是瞬时限流；在重新读取配置前跳过这把密钥。
+                self._slots[lease.slot] = None
             if rate_limited:
                 state.rate_limits += 1
                 state.http_429s += http_429

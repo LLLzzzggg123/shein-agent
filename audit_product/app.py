@@ -11,6 +11,7 @@ workspace = str(Path(__file__).resolve().parents[1])
 if workspace not in sys.path:
     sys.path.insert(0, workspace)
 
+from audit_agent.cli import load_env_file
 from audit_agent.config import audit_model
 from audit_agent.tools.key_pool import configured_pool
 from audit_product.jobs.executor import BatchExecutor
@@ -41,6 +42,7 @@ def open_workbench(db):
 
 
 def show_workbench():
+    load_env_file(WORKSPACE / ".env")
     apply_theme()
     with st.sidebar:
         sidebar_brand()

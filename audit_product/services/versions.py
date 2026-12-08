@@ -7,7 +7,8 @@ from shutil import copytree, rmtree
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-from audit_agent.cli import DEFAULT_PROTOCOL_DIR, make_tools
+from audit_agent.cli import make_tools
+from audit_agent.config import protocol_directory
 from audit_agent.contracts.official_protocol import write_json, write_rows
 from audit_agent.evaluation.runner import run_plugin
 from audit_agent.io.rule_artifacts import read_artifact
@@ -193,7 +194,7 @@ class VersionService:
         return evidence
 
     def _compare(self, inputs, outputs, references):
-        report = run_plugin(COMPARATOR, inputs, outputs, references, protocol_dir=DEFAULT_PROTOCOL_DIR)
+        report = run_plugin(COMPARATOR, inputs, outputs, references, protocol_dir=protocol_directory())
         if report["errors"]:
             raise ValueError(f"官方比较失败 · {report['errors']}")
         return report["metrics"]

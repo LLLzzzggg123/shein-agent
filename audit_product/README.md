@@ -1,6 +1,6 @@
 # O2 商品审核官工作台
 
-在仓库根目录放好官方的 `01_规则包/` 至 `04_最小对接样例/`。安装依赖使用 `python -m pip install -r audit_product/requirements.txt`，再执行 `./scripts/run_demo.sh`。演示回放来自 [`demo_data/`](demo_data/)，图片和参考答案从本地官方资料读取。也可以用以下命令直接启动 Streamlit。
+官方资料可整包放在仓库根目录的 `O2_AI商品审核官_资料包/`，也可直接使用根目录的 `01_规则包/` 至 `04_最小对接样例/`；程序优先使用 `O2_PACK`，默认自动查找嵌套资料包。安装依赖使用 `python -m pip install -r audit_product/requirements.txt`，再执行 `./scripts/run_demo.sh`。演示回放来自 [`demo_data/`](demo_data/)，图片和参考答案从本地官方资料读取。也可以用以下命令直接启动 Streamlit。
 
 ```bash
 conda run --no-capture-output -n base streamlit run audit_product/app.py --server.headless true --server.address 127.0.0.1 --server.port 8502

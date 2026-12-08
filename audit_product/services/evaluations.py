@@ -3,7 +3,7 @@
 import fcntl
 from uuid import uuid4
 
-from audit_agent.cli import DEFAULT_PROTOCOL_DIR
+from audit_agent.config import protocol_directory
 from audit_agent.evaluation.runner import run_plugin
 from audit_agent.plugins.registry import load_plugins
 
@@ -59,7 +59,7 @@ class EvaluationService:
                 results.append({"plugin_id": plugin.plugin_id, "calls": 0, "status": "disabled",
                                 "report": None})
                 continue
-            report = run_plugin(plugin, inputs, outputs, references, protocol_dir=DEFAULT_PROTOCOL_DIR)
+            report = run_plugin(plugin, inputs, outputs, references, protocol_dir=protocol_directory())
             results.append({"plugin_id": plugin.plugin_id, "calls": 1,
                             "status": "failed" if report["errors"] else "succeeded", "report": report})
         run_id = f"eval-{uuid4().hex}"

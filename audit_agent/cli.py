@@ -11,6 +11,7 @@ from functools import partial
 from pathlib import Path
 
 from .agents.rule_interpreter import RuleInterpreter
+from .config import protocol_directory
 from .contracts.official_protocol import load_official_tool
 from .io.usage_report import usage_paths
 from .plugins.registry import load_plugins
@@ -23,7 +24,6 @@ from .workflows.infer import InferWorkflow
 
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_PROTOCOL_DIR = ROOT / "02_协议与评分" / "校验工具"
 
 
 def load_env_file(path):
@@ -44,18 +44,6 @@ def load_env_file(path):
         if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
             value = value[1:-1]
         os.environ[key] = value
-
-
-def protocol_directory():
-    """定位单独解压的资料包，兼容直接在资料包根目录运行。"""
-    path = os.environ.get("O2_PROTOCOL_DIR")
-    if path:
-        return Path(path)
-    pack = os.environ.get("O2_PACK")
-    if pack:
-        return Path(pack) / "02_协议与评分" / "校验工具"
-    nested = ROOT / "O2_AI商品审核官_资料包" / "02_协议与评分" / "校验工具"
-    return nested if nested.is_dir() else DEFAULT_PROTOCOL_DIR
 
 
 def make_client(policy, events, *, require_key=True):
