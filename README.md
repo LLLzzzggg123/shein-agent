@@ -2,7 +2,7 @@
 
 这是 SHEIN AI 创新挑战赛 O2「AI 商品审核官」的参赛项目。每条任务提供商品申报、图片材料和指定规则版本。Agent 结合公用总则和补充说明，输出审核结论、适用性、理由，以及可定位到材料和页码的证据。[赛事官网](https://careers.shein.cn/ai-challenge)
 
-自研入口提供规则构建 `build`、批量审核 `infer` 和本地自评 `evaluate`。官方规则文件有 **61 个业务规则编号、62 个规则版本**，包括 B001 包装标签与证明核验的 3.0、3.1 两个版本和 R001–R060。公开开发集覆盖其中 **11 个业务规则、12 个规则版本**。默认启用全部 **62 个规则版本**的结构化路线。需要对照实验时，可在构建配置里选定哪些规则走结构化路线。
+项目包含 Python 审核 Agent 和 Streamlit 工作台。官方规则有 **61 个业务规则编号、62 个规则版本**，包括 B001 的 3.0、3.1 和 R001–R060。每条任务按输入指定的规则版本审核。默认路线覆盖全部 62 个版本，由模型读取原图提取证据，再由本地规则函数给出通过、驳回或不确定。
 
 ## 官方资料与自研工作
 
@@ -13,27 +13,39 @@
 | 官方资料 | `03_公开开发集/` | 64 条审核任务、材料图片、参考答案和逐例讲解 |
 | 官方资料 | `04_最小对接样例/` | 主办方给出的最小运行样例，用于早期基线对照 |
 | 自研代码 | [`audit_agent/`](audit_agent/) | 构建、审核和评估框架，结构化证据、规则函数、提示词、OCR 分流和工具接入 |
-| 自研产品 | [`audit_product/`](audit_product/) | Streamlit 审核工作台，支持规则导入、批量构建与审核、证据复核、版本切换与回滚、插件评估和导出 |
+| 自研产品 | [`audit_product/`](audit_product/) | Streamlit 工作台，支持规则导入、公开样例选审、证据复核、导出、版本切换和插件评估 |
 | 自研实验 | [`experiments/`](experiments/) · [`tests/`](tests/) | 开发集对照、自建材料版式试验、规则边界和流程回归 |
+| 交付文档 | [`docs/`](docs/) | B001 双版本 SOP、60 条建设台账、运行说明和验收记录 |
 
-官方目录沿用原资料包的结构。单独检出代码时，可从本地解压的资料包读取。官方资料、原始日志、运行产物、本地模型权重和 `.env` 凭据文件已列入 [`.gitignore`](.gitignore)。
+官方开发集有 **64 条任务**，覆盖 B001 两个版本和 10 条进阶规则。自建合成集有 **200 条任务**，覆盖其余 50 条进阶规则，每条规则 4 个样本，按关键事实和版式变化组织成 100 个对照组。合成数据位于本地 `result/synthetic-advanced/combined/`，含审核输入、图片、参考答案和对照组。合成数据生成脚本（本地 `experiments/generate_advanced_dataset.py`） · 剩余规则生成脚本（本地 `experiments/generate_remaining_advanced_dataset.py`）
 
-## 启动审核工作台
+## 本地版本与 GitHub 发布版
 
-需要 Linux、Python 3.10+。把官方资料包中的 `01_规则包/`、`02_协议与评分/`、`03_公开开发集/`、`04_最小对接样例/` 放在仓库根目录，然后运行以下命令。
+本次以 GitHub `agent-framework` 的代码发布提交 `6c97080` 为比较基线。该代码版本已有全部结构化规则、视觉关系对照和首版工作台。本地开发工作区在这个基础上新增或调整了以下内容。文中的本地路径可在开发工作区查阅。[GitHub 发布提交](https://github.com/LLLzzzggg123/shein-agent/commit/6c97080739680f6ca88922ee9af6957506e202ac)
+
+| 模块 | 本地变化 |
+| --- | --- |
+| Agent 命令 | 新增 `annotate`、`iterate`、`report`，以及 `build --incremental` 入口。标注已可执行，候选产物可加载和增量跳过仍有待修复的环节。 |
+| API 可靠性 | 新增连接故障和暂时性服务错误重试、每题共享请求预算、逐次请求序号与重试恢复统计。 |
+| 工作台 | 支持按规则和版本多选公开样例、查看主办方参考与证据区域、查看 API 池和按槽自检。提交时展示含自动重试的请求上限。 |
+| 交付和测试 | 补充依赖锁文件、运行说明、B001 SOP 和进阶规则台账，增加标注、反馈、R005 和请求重试的回归测试。 |
+
+发布版自带 `audit_product/demo_data/`，并提供 `.env.example` 和用量文档。本地工作台目前从 `result/visual-relationship-comparison/` 读取历史演示数据，CLI 从环境变量或本机密钥池取密钥。合并更新时需保留发布版的演示数据和配置模板，并校对加载路径。[交付差异与待办](总体方案.MD#截至-2026-12-08-的交付状态)
+
+## 从 GitHub 检出后启动工作台
+
+把官方资料包的 `01_规则包/` 到 `04_最小对接样例/` 放到仓库根目录。从仓库根目录启动。
 
 ```bash
 python -m pip install -r audit_product/requirements.txt
 ./scripts/run_demo.sh
 ```
 
-在浏览器打开 `http://127.0.0.1:8502`。演示模式用仓库内的公开开发集历史预测回放，模型 API 调用为 0。规则构建、版本操作和评估在本地执行。状态库默认在 `var/product/`，批次、产物与导出保存在库旁。
+浏览器打开 `http://127.0.0.1:8502`。发布版使用自带的演示回放数据，并提供 `build`、`infer`、`evaluate` 三个 CLI 命令。实时接入可按工作台说明配置本机密钥后执行 `./scripts/run_live.sh`。[演示数据](audit_product/demo_data/README.md) · [工作台说明](audit_product/README.md)
 
-配置千问密钥后可用 `./scripts/run_live.sh` 启动实时审核。启动配置、各页面操作步骤和离线测试命令见[工作台说明](audit_product/README.md)。
+## 本地开发版 Agent 架构
 
-## Agent 架构
-
-正常运行先用 `build` 准备规则产物，再用 `infer` 逐条审核，最后按需执行 `evaluate`。想跟踪一条任务时，从 `workflows/audit_pipeline.py` 的 `AuditPipeline.audit()` 开始看。
+正常运行先用 `build` 准备规则产物，再用 `infer` 逐条审核，之后可独立执行标注、评估及资源汇总。反馈迭代入口可生成候选记录，实际激活通过工作台版本中心的评估门槛。想跟踪一条题目，从 `AuditPipeline.audit()` 开始看。
 
 流程中的 `[API]` 标记对外模型请求。未标记的加载、分发、校验、判定和写文件步骤在本地执行。
 
@@ -48,6 +60,7 @@ python3 -m audit_agent → __main__.py → cli.py
 │  ├─ workflows/audit_pipeline.py → 按规则编号@版本逐条分发
 │  │  ├─ workflows/structured_audit.py
 │  │  │  ├─ 需要看图 → EvidenceAgent → [API] b001_evidence 或 advanced_evidence
+│  │  │  │  └─ 启用视觉变体时 → [API] advanced_visual_relation
 │  │  │  └─ 校验证据 → 规则函数本地判定
 │  │  └─ workflows/direct_audit.py
 │  │     ├─ 普通构建，需分流且缓存未命中 → RuleInterpreter → [API] rule_analysis
@@ -56,7 +69,10 @@ python3 -m audit_agent → __main__.py → cli.py
 │  │        ├─ 文字非空 → AuditAgent.ask_ocr() → [API] ocr_audit
 │  │        └─ 失败或证据不足 → 回退到原图 → [API] image_audit
 │  └─ contracts/official_protocol.py、io/usage_report.py → 预测、轨迹、事件与 API 用量
-└─ evaluate → workflows/evaluate.py → 本地 quality / evidence 插件
+├─ annotate → workflows/annotate.py → [API] annotation_evidence → 目标值和材料区域
+├─ iterate → workflows/iterate/ → 反馈决策、候选目录和变更记录
+├─ evaluate → workflows/evaluate.py → 本地 quality / evidence 插件
+└─ report → workflows/report.py → 本地汇总轨迹、Token 和缓存
 ```
 
 ### 1. 构建规则产物
@@ -71,7 +87,9 @@ python3 -m audit_agent → __main__.py → cli.py
 
 默认覆盖 B001 两个版本和全部 60 条进阶规则。程序先判断可由申报和材料清单确定的适用性、冲突或缺件，在需要图片事实时调用模型。**`EvidenceAgent.extract()` 把该任务的原图和取证要求合在一次多模态 API 请求中**，默认模型是 `qwen3.7-flash`。取证回复格式错误时默认再请求一次。模型返回的事实、可读状态和材料来源由程序校验，随后对应的规则函数在本地给出结论。[结构化工作流](audit_agent/workflows/structured_audit.py) · [取证 Agent](audit_agent/agents/evidence_agent.py)
 
-以 R041 正背面重量为例，模型分别读出两面的数值、单位和出处。`decide_r041()` 核对来源、把读数换算成克，再比较差值是否超过较大重量的 1%。确认缺少标称重量和重量读不清会走不同的判定分支。[R041 判断函数](audit_agent/business_rules/advanced/f07_numeric_relations.py#L32)
+60 条进阶规则共用取证提示词模板，各规则在 F01–F10 对应文件中登记字段、读取要求和输出类型。B001 两个版本共用专门取证提示词，按各版本 SOP 判定。默认路线直接用 Flash 读图，OCR API 调用为 **0**。把 `advanced_visual_relation_rules` 设为 `"all"` 可为 12 条规则启用视觉关系取证变体，最终判定仍由本地规则函数完成。[取证模板](audit_agent/business_rules/advanced/catalog.py) · [视觉关系变体](audit_agent/business_rules/advanced/visual_relationships.py)
+
+以 R041 正背面重量为例，模型分别读出两面的数值、单位和出处。`decide_r041()` 核对来源、把读数换算成克，再比较差值是否超过较大重量的 1%。确认缺少标称重量和重量读不清会走不同的判定分支。[R041 判断函数](audit_agent/business_rules/advanced/f07_numeric_relations.py#L202)
 
 #### 直接审核 · 原图或 OCR，模型判定
 
@@ -89,17 +107,25 @@ python3 -m audit_agent → __main__.py → cli.py
 
 两条路线都生成内部 `Decision`。产出的业务结论经官方协议校验，单条任务的执行异常记录为 `error`。批次结束后，`infer.py` 写出预测、证据轨迹和运行事件，文件名见下方「本地运行」。[协议转换](audit_agent/contracts/official_protocol.py) · [批次落盘](audit_agent/workflows/infer.py#L39)
 
-默认客户端的实际 HTTP 请求统一由 `tools/qwen_client.py` 的 `QwenClient.post()` 发出。它记录请求阶段、耗时和网关返回的用量。原来的 `audit_agent/usage.py` 在重构后移到了 `io/usage_report.py`，其中的 `UsageMeter` 在批次结束时写入 `.usage.json` 汇总和 `.usage.jsonl` 逐次明细。`build --compile-plans` 也使用这套统计。[API 请求与事件](audit_agent/tools/qwen_client.py#L36) · [用量统计](audit_agent/io/usage_report.py)
+HTTP 请求统一由 `QwenClient.post()` 发出。连接中断、读超时或暂时性 HTTP 错误可重试两次，退避约 1 秒、3 秒并附加随机延迟。单次超时上限 30 秒，`infer` 每题共用 **4 次 HTTP 请求和 90 秒预算**，包含换槽和取证纠错。429 优先使用其它可用槽位，限流槽按网关的 `Retry-After` 冷却。预算用尽记录为协议 `error`。[API 请求与重试](audit_agent/tools/qwen_client.py) · 每题预算（本地 `audit_agent/tools/request_budget.py`）
+
+用量汇总与明细由 `UsageMeter` 写入 `.usage.json` 和 `.usage.jsonl`。按 `audit_unit_id` 追踪每次请求的模型、阶段、槽位、错误、重试序号、耗时和 Token。零请求任务从输入清单核对，重试恢复数在汇总中单列。需要核算费用时以这两份用量文件为准。`report` 的部分调用指标统计的是轨迹条目，也包含本地判定。[用量统计](audit_agent/io/usage_report.py) · 运行汇总（本地 `audit_agent/workflows/report.py`）
 
 ### 4. 可选本地自评
 
 `evaluate` 读取任务、预测和公开参考答案，在独立进程运行插件。`quality` 复用官方公开质量口径计算联合正确率和 Q。`evidence` 检查引用材料、源页和可核对的证据。[评估工作流](audit_agent/workflows/evaluate.py) · [评估插件](audit_agent/plugins/)
 
-## 本地运行
+### 5. 标注与反馈
 
-需要 Linux、Python 3.10+ 和官方资料包。默认用 `qwen3.7-flash` 取证及审核，`qwen3.5-ocr` 转录文字。运行云端推理前，将千问密钥设为环境变量 `OPENAI_API_KEY`，也可按 `.env.example` 在仓库根目录配置 `.env`。已有的环境变量优先。换网关时可分别设置 `OPENAI_BASE_URL` 和 `QWEN_OCR_BASE_URL`。[配置模板](.env.example)
+`annotate` 按标注目标读取材料，调用视觉模型后输出值、状态、材料页和归一化矩形。缺少有效区域时以整页表示，区域精度按官方样例的 IoU 等条件另行核验。可通过 `O2_ANNOTATE_MODEL` 指定模型，代码默认使用 `qwen-vl-ocr`。标注工作流（本地 `audit_agent/workflows/annotate.py`） · 标注实测与限制（本地 `docs/annotate-fix-report.md`）
 
-从项目根目录运行。如果官方目录就在仓库根目录，沿用 `O2_PACK="$PWD"`；如果像当前工作区一样放在 `O2_AI商品审核官_资料包/` 下，则使用 `O2_PACK="$PWD/O2_AI商品审核官_资料包"`。
+`iterate` 校验反馈与基线目录哈希，输出逐条接受、拒绝或待复核记录。当前接受的配置差异仅写入候选的变更记录，候选策略落地、重新冻结和保护集回归串联仍待完成。工作台可对已冻结并可加载的正式产物做反馈集、保护集比较，依据门槛激活并支持回滚。反馈入口（本地 `audit_agent/workflows/iterate/_workflow.py`） · [工作台版本服务](audit_product/services/versions.py)
+
+## 本地开发版运行
+
+本地工作台和测试使用 Linux、Python 3.13.5、官方资料包。工作台依赖按 `audit_product/requirements.lock` 锁定。模型取证默认用 `qwen3.7-flash`，直接审核的 OCR 分支可用 `qwen3.5-ocr`。千问密钥通过环境变量 `OPENAI_API_KEY` 或本机 `~/.o2_keypool.env` 读取，网关可通过 `OPENAI_BASE_URL`、`QWEN_OCR_BASE_URL` 配置。运行手册（本地 `docs/RUNBOOK.md`）
+
+从项目根目录运行。如果官方目录就在本项目下，沿用 `O2_PACK="$PWD"`。若另行解压，把它改成资料包所在路径。
 
 ```bash
 O2_PACK="$PWD"
@@ -114,9 +140,9 @@ python3 -m audit_agent build \
   --model qwen3.7-flash \
   --out "$run_dir/build"
 
-read -rsp "千问 API 密钥: " OPENAI_API_KEY
-printf '\n'
-export OPENAI_API_KEY
+# 使用已配置的本机 API 池
+unset OPENAI_API_KEY
+export O2_KEYPOOL_ENABLED=1
 
 python3 -m audit_agent infer \
   --input "$O2_PACK/03_公开开发集/inputs/audit_inputs.jsonl" \
@@ -140,9 +166,30 @@ python3 -m audit_agent evaluate --plugin quality \
 | `predictions.jsonl.usage.json` 与 `.usage.jsonl` | 用量汇总和逐次请求明细，记录网关返回的 token 与接口耗时 |
 | `quality.json` | 公开自评报告 |
 
-终端也会打印调用次数、token 和报告路径。[API 用量与缓存报告说明](docs/usage-reporting.md)
-
 命令级异常可加 `--debug` 查看完整 traceback，例如 `python3 -m audit_agent --debug infer ...`。有官方资料时，可用 `python3 -m unittest discover -s tests -v` 运行离线测试。
+
+标注与资源报告可以沿用上面设置的 `run_dir`。
+
+```bash
+annotate_dir="$O2_PACK/03_公开开发集/标注样例"
+python3 -m audit_agent annotate \
+  --input "$annotate_dir/inputs/tasks.jsonl" \
+  --targets "$annotate_dir/inputs/targets.jsonl" \
+  --artifacts "$run_dir/build" --out "$run_dir/annotations.jsonl"
+python3 -m audit_agent report --run-dir "$run_dir" \
+  --out "$run_dir/resources.json" --markdown
+```
+
+### 启动工作台
+
+从项目根目录读取官方资料。安装依赖后，演示模式回放历史结果，实时模式使用本机已配置的千问密钥。
+
+```bash
+python -m pip install -r audit_product/requirements.lock
+./scripts/run_demo.sh
+```
+
+浏览器打开 `http://127.0.0.1:8502`。切换实时审核时运行 `./scripts/run_live.sh`。本地版演示需要保留上述历史回放目录，GitHub 发布版从仓库内演示数据读取。SQLite、批次材料快照和导出文件默认在 `var/product/`。密钥与运行状态各自保存在本机，发布代码时须排除密钥、本地数据库、原始运行数据和本地模型权重。[工作台操作说明](audit_product/README.md)
 
 ## 继续开发
 
@@ -178,7 +225,18 @@ python3 -m audit_agent evaluate --plugin quality \
 
 ## 实验摘要
 
-除注明样本范围外，下表使用同一批 64 条公开开发任务。联合正确要求预测合法，且结论和适用性同时正确。表中的 Q 是公开质量指标，正式评测使用主办方的隐藏任务和验收口径。
+以下全量对照使用 `qwen3.7-flash`，默认结构化与视觉关系变体均传原图，OCR API 调用为 0。联合正确要求输出合法、标签与适用性同时正确，执行错误保留在分母。
+
+| 全量实验 | 官方开发集 64 条 | 自建合成集 200 条 |
+| --- | ---: | ---: |
+| 12 月 1 日默认结构化 | **59/64（92.19%）** | **192/200（96.00%）** |
+| 12 月 1 日视觉关系对照 | 58/64（90.63%） | 191/200（95.50%） |
+| 12 月 8 日默认结构化复测 | **56/64（87.50%）** | **184/200（92.00%）** |
+| 12 月 8 日视觉关系复测 | 54/64（84.38%） | 182/200（91.00%） |
+
+12 月 8 日全量复测在启用网络重试前完成，默认路线有 13 条请求无可用响应。只比较两轮均无网络故障的同一批题，官方集均为 **56/60**，合成集均为 **183/190**，逐题对错一致。加入重试后，两条原请求失败的官方题均正确完成，其中 DEV-9 首发失败后换到另一槽恢复。全量表现仍待用新重试策略复测。首轮全量记录（本地 `result/visual-relationship-comparison/summary.json`） · 复测逐题记录（本地 `result/full-flash-20261208-bzbIaL/rerun-comparison.json`）
+
+此前实验体现了从直接审核到结构化审核的演进。下表默认使用官方 64 条公开样例，注明范围的按各自样本计。
 
 | 实验 | 改了什么 | 结果 |
 | --- | --- | --- |
@@ -195,4 +253,4 @@ python3 -m audit_agent evaluate --plugin quality \
 | F02/F03/F06/F07 规则扩展 | 新增 20 条纯文本、格式、数值和条件规则，补 applicability 框架 | 公开集无对应任务；75 项离线测试通过；结构化 37/62（[记录](docs/iterations/2026-11-30-f02-f07-rules.md)） |
 | 新材料版式试验 | 自建 9 条视觉任务，对比直接审核、模型取证后代码判定、人工预标事实后代码判定 | 分别为 **4/9、6/9、8/9**。模型取证和判断函数各自还有误差 |
 
-回归测试使用归档响应重放了公开集 64 条，以及自建 9 条样本的两条审核路线。重放的模型请求、审核结论和关键轨迹与架构整理前一致。F02/F03/F06/F07 新增规则没有公开任务，验证来自固定事实测试和 mock 管线，不能代表隐藏集准确率。实验入口见 [`experiments/`](experiments/)，逐题结果与 API 明细保存在本地 `result/`。
+当前开发验证包括固定事实测试、归档响应重放、合成样例及真实模型请求。历史 **61/64** 是使用已保存证据的调试重放分数。上表全量实跑是开发自测，正式隐藏集表现待评测。实验入口见 [`experiments/`](experiments/)，逐题结果和 API 明细保存在本地 `result/`。
