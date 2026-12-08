@@ -113,7 +113,7 @@ class QwenClient:
             finally:
                 self.key_pool.release(lease, rate_limited=code in RATE_LIMIT_CODES,
                                       http_429=code == "http_429", succeeded=succeeded,
-                                      auth_failed=code in AUTH_CODES)
+                                      auth_failed=code == "http_401")
 
         if failures:
             raise APIRequestError("api_pool_rate_limited" if failures & RATE_LIMIT_CODES else "api_keys_invalid")

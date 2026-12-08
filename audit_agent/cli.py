@@ -11,7 +11,7 @@ from functools import partial
 from pathlib import Path
 
 from .agents.rule_interpreter import RuleInterpreter
-from .config import protocol_directory
+from .config import load_env_file, protocol_directory
 from .contracts.official_protocol import load_official_tool
 from .io.usage_report import usage_paths
 from .plugins.registry import load_plugins
@@ -24,26 +24,6 @@ from .workflows.infer import InferWorkflow
 
 
 ROOT = Path(__file__).resolve().parent.parent
-
-
-def load_env_file(path):
-    """从仓库的 .env 读取配置，优先使用运行环境已有的值。"""
-    if not path.is_file():
-        return
-    for raw_line in path.read_text(encoding="utf-8").splitlines():
-        line = raw_line.strip()
-        if not line or line.startswith("#"):
-            continue
-        if line.startswith("export "):
-            line = line[7:].lstrip()
-        key, separator, value = line.partition("=")
-        key = key.strip()
-        if not separator or not key or key in os.environ:
-            continue
-        value = value.strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
-            value = value[1:-1]
-        os.environ[key] = value
 
 
 def make_client(policy, events, *, require_key=True):

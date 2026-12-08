@@ -199,7 +199,7 @@ class KeyPool:
             state = lease.credential
             state.in_flight -= 1
             if auth_failed and lease.pooled and self._slots.get(lease.slot) is state:
-                # 401/403 通常不是瞬时限流；在重新读取配置前跳过这把密钥。
+                # 401 表示密钥鉴权失败。重新读取配置前跳过该槽位。
                 self._slots[lease.slot] = None
             if rate_limited:
                 state.rate_limits += 1

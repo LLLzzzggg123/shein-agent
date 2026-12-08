@@ -176,6 +176,25 @@ class KeyPoolTest(unittest.TestCase):
         self.assertEqual(gateway.calls[KEYS[0]], 1)
         self.assertGreaterEqual(gateway.calls[KEYS[1]] + gateway.calls[KEYS[2]], 2)
 
+    def test_model_permission_error_keeps_slot_available_for_other_calls(self):
+        self.write_keys(*KEYS[:2])
+        deny_first = True
+
+        def respond(key):
+            if deny_first and key == KEYS[0]:
+                return 403, {"message": "fixture model permission"}
+            return 200, REPLY
+
+        gateway = MockGateway(respond)
+        client = self.client(gateway)
+        self.assertEqual(client.chat("ping", model="mock-ocr", uid="ocr", stage="audit"), "OK")
+        self.assertEqual([event["key_slot"]["number"] for event in self.events], [1, 2])
+        self.assertIsNotNone(client.key_pool.snapshot().slots[0].mask)
+
+        deny_first = False
+        self.assertEqual(client.chat("ping", model="mock-flash", uid="flash", stage="audit"), "OK")
+        self.assertEqual(self.events[-1]["key_slot"]["number"], 1)
+
     def test_missing_pool_uses_legacy_key_without_rotation_or_cooldown(self):
         os.environ.update(OPENAI_API_KEY=KEYS[0], O2_KEYPOOL_ENABLED="1")
         gateway = MockGateway(lambda _: (429, {"message": "private"}))
