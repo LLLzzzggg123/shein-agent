@@ -13,13 +13,31 @@
 | [`contracts/`](contracts/) · [`io/`](io/) | 官方协议适配、规则产物和 API 用量报告 |
 | [`plugins/`](plugins/) · [`evaluation/`](evaluation/) | 质量和证据插件、子进程执行与集中报告 |
 
+## 命令与 API 调用链
+
+`[API]` 标记对外模型请求，未标记的步骤在本地执行。
+
 ```text
-cli.build -> BuildWorkflow -> 规则产物
-cli.infer -> InferWorkflow -> AuditPipeline.audit
-  -> structured_audit -> EvidenceAgent -> 工具取证 -> 业务 Decision
-  -> direct_audit -> 规则解读缓存 / OCR -> AuditAgent -> 业务 Decision
-InferWorkflow -> 官方预测、取证轨迹、调用事件与用量报告
-cli.evaluate -> EvaluateWorkflow -> 独立插件进程 -> 本地自评报告
+python3 -m audit_agent → __main__.py → cli.py
+├─ build → workflows/build.py → io/rule_artifacts.py
+│  ├─ 默认 0 次 API
+│  ├─ 加 --compile-plans → RuleInterpreter → [API] rule_analysis（按规则版本）
+│  └─ 生成 engine/policy.json、artifact_manifest.json 和 B001 版本化 SOP
+├─ infer → workflows/infer.py
+│  ├─ io/rule_artifacts.py → business_rules/audit_policy.py → 校验并加载策略
+│  ├─ workflows/audit_pipeline.py → 按规则编号@版本逐条分发
+│  │  ├─ workflows/structured_audit.py
+│  │  │  ├─ 需要看图 → EvidenceAgent → [API] b001_evidence 或 advanced_evidence
+│  │  │  │  └─ 启用视觉变体时 → [API] advanced_visual_relation
+│  │  │  └─ 校验证据 → 规则函数本地判定
+│  │  └─ workflows/direct_audit.py
+│  │     ├─ 普通构建，需分流且缓存未命中 → RuleInterpreter → [API] rule_analysis
+│  │     ├─ 原图 → AuditAgent.ask_image() → [API] image_audit
+│  │     └─ OCR → [API] ocr（每张图一次）
+│  │        ├─ 文字非空 → AuditAgent.ask_ocr() → [API] ocr_audit
+│  │        └─ 失败或证据不足 → 回退到原图 → [API] image_audit
+│  └─ contracts/official_protocol.py、io/usage_report.py → 预测、轨迹、事件与 API 用量
+└─ evaluate → workflows/evaluate.py → 本地 quality / evidence 插件
 ```
 
 ## 逐文件索引
@@ -90,9 +108,13 @@ cli.evaluate -> EvaluateWorkflow -> 独立插件进程 -> 本地自评报告
 默认 `build` 离线构建规则产物。构建时可用 `--model` 覆盖配置，配置中没有模型时使用 `qwen3.7-flash`。
 
 ```bash
+pack="${O2_PACK:-.}"
+if [ -z "${O2_PACK:-}" ] && [ -d "O2_AI商品审核官_资料包/02_协议与评分/校验工具" ]; then
+  pack="O2_AI商品审核官_资料包"
+fi
 python3 -m audit_agent build \
-  --rules '04_最小对接样例/rules.jsonl' \
-  --config '04_最小对接样例/config.json' \
+  --rules "$pack/04_最小对接样例/rules.jsonl" \
+  --config "$pack/04_最小对接样例/config.json" \
   --out result/build-flash
 ```
 
@@ -100,7 +122,7 @@ python3 -m audit_agent build \
 
 ```bash
 python3 -m audit_agent infer \
-  --input '03_公开开发集/inputs/audit_inputs.jsonl' \
+  --input "$pack/03_公开开发集/inputs/audit_inputs.jsonl" \
   --artifacts result/build-flash \
   --out result/predictions.jsonl
 ```
@@ -128,9 +150,9 @@ python3 -m audit_agent infer \
 
 ```bash
 python3 -m audit_agent evaluate --plugin quality \
-  --inputs '03_公开开发集/inputs/audit_inputs.jsonl' \
+  --inputs "$pack/03_公开开发集/inputs/audit_inputs.jsonl" \
   --outputs result/predictions.jsonl \
-  --references '03_公开开发集/references/audit_gold.jsonl' \
+  --references "$pack/03_公开开发集/references/audit_gold.jsonl" \
   --out result/quality.json
 ```
 
@@ -147,6 +169,20 @@ B001 是官方给「可充电桌面灯包装型号与关联证明文件核验」
 ## 进阶规则的结构化审核
 
 新构建默认启用 R001–R060 的全部进阶规则。每个版本在所属官方规则族的 `RULES` 中登记取证字段和判断函数，由 [catalog.py](business_rules/advanced/catalog.py) 汇总并检查重复。所有规则共用 `decide(task, facts) -> Check`。示例中的 R041 由模型抄写正反面重量和单位，再由 `decide_r041` 核对来源、换算和比较。
+
+| 规则族 | 已结构化规则版本 | 实现 |
+| --- | --- | --- |
+| B001 | 3.0、3.1 | [包装标签与证明核验](business_rules/packaging_certificate.py) |
+| F01 实拍证据完整性 | R001–R006 | [F01](business_rules/advanced/f01_photo_evidence.py) |
+| F02 商品身份与型号 | R007–R012 | [F02](business_rules/advanced/f02_product_identity.py) |
+| F03 字段完整性与格式 | R013–R018 | [F03](business_rules/advanced/f03_field_format.py) |
+| F04 标签位置与载体 | R019–R024 | [F04](business_rules/advanced/f04_label_placement.py) |
+| F05 图形与视觉关系 | R025–R030 | [F05](business_rules/advanced/f05_visual_relations.py) |
+| F06 警示与说明内容 | R031–R036 | [F06](business_rules/advanced/f06_warning_content.py) |
+| F07 参数与数值关系 | R037–R042 | [F07](business_rules/advanced/f07_numeric_relations.py) |
+| F08 证明文件结构与时效 | R043–R048 | [F08](business_rules/advanced/f08_certificate_validity.py) |
+| F09 跨材料关系核验 | R049–R054 | [F09](business_rules/advanced/f09_cross_material_checks.py) |
+| F10 适用条件与规则边界 | R055–R060 | [F10](business_rules/advanced/f10_rule_applicability.py) |
 
 `Rule.applicability` 在取证前判断适用性。仅凭申报或材料清单即可作出业务结论时，`Rule.precheck` 返回一个 `Check` 并记录 `advanced_precheck` 轨迹。多对象取证可用 `record_field`，每条记录的材料页须出现在该字段的引用中。
 

@@ -7,7 +7,7 @@ from audit_product.views.material import show_material
 from audit_product.views.navigation import BUILD_BATCH, REVIEW_BATCH, REVIEW_SINGLE, page_button
 from audit_product.views.run_result import LABELS, show_model_usage, show_result, show_result_details, show_verdict
 from audit_product.views.widgets import (
-    ERRORS, MODES, STATUSES, STATUS_BADGES, demo_notice, display_time, empty_state, metrics as metric_cards,
+    ERRORS, MODES, STATUSES, STATUS_BADGES, demo_notice, empty_state, metrics as metric_cards,
     page_header, pageable, record_label, recover, remaining_time, rule_label, technical,
 )
 

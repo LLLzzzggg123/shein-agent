@@ -9,13 +9,13 @@ from uuid import uuid4
 
 from audit_agent.cli import make_tools
 from audit_agent.config import protocol_directory
-from audit_agent.contracts.official_protocol import write_json, write_rows
+from audit_agent.contracts.official_protocol import write_json
 from audit_agent.evaluation.runner import run_plugin
 from audit_agent.io.rule_artifacts import read_artifact
 from audit_agent.plugins.base import PluginSpec
 from audit_agent.workflows.build import BuildWorkflow
 
-from audit_product.services.batches import PUBLIC_GOLD, rule_key
+from audit_product.services.batches import PUBLIC_GOLD
 from audit_product.services.rules import OFFICIAL_RULES
 from audit_product.services.runs import BUILD_CONFIG, DEMO_DIR, SAMPLE_INPUT
 from audit_product.services.snapshots import atomic_json, local_path

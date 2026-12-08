@@ -9,7 +9,6 @@ diagnostic 和 replay 用已保存的模型原始响应检查格式或判断逻�
 import argparse
 import fcntl
 import getpass
-import json
 import os
 import sys
 from collections import Counter, defaultdict, deque

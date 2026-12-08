@@ -1,37 +1,16 @@
 # O2 商品审核官工作台
 
-官方资料可整包放在仓库根目录的 `O2_AI商品审核官_资料包/`，也可直接使用根目录的 `01_规则包/` 至 `04_最小对接样例/`；程序优先使用 `O2_PACK`，默认自动查找嵌套资料包。安装依赖使用 `python -m pip install -r audit_product/requirements.txt`，再执行 `./scripts/run_demo.sh`。演示回放来自 [`demo_data/`](demo_data/)，图片和参考答案从本地官方资料读取。也可以用以下命令直接启动 Streamlit。
-
-```bash
-conda run --no-capture-output -n base streamlit run audit_product/app.py --server.headless true --server.address 127.0.0.1 --server.port 8502
-```
+在项目根目录执行 `./scripts/run_demo.sh`。依赖安装、`O2_PACK` 外置资料包配置和自定义端口见 [部署与运行指南](../docs/PORTING.md)。历史结论来自 [仓库内的演示回放](demo_data/)，材料图片和参考答案从官方资料包读取。
 
 浏览器打开 `http://127.0.0.1:8502`。默认状态库为 `var/product/product.sqlite`，可用 `O2_PRODUCT_DB` 指定验收库。输入快照、产物、报告和导出文件保存在数据库旁。重启时使用同一数据库及其所在目录。也可用 `python -m audit_product --db <path>` 初始化并查看状态库摘要。
 
 ## 实时模式接入
 
-已有 `~/.o2_keypool.env` 时，按下方「API 池」更新槽位。初次用单密钥模式时，在服务器的 Bash 终端执行下方命令。按提示粘贴有效千问密钥并回车。命令会以 `600` 权限保存 `~/.o2_live.env`，文件内容为一行 `OPENAI_API_KEY=<你的千问密钥>`。
-
-```bash
-(
-  set +x +v
-  umask 077
-  read -rsp '粘贴你的千问密钥，输入不会显示：' o2_key && printf '\n' &&
-    touch ~/.o2_live.env && chmod 600 ~/.o2_live.env &&
-    printf 'OPENAI_API_KEY=%q\n' "$o2_key" > ~/.o2_live.env
-)
-```
-
-从项目根目录执行 `./scripts/run_live.sh`。工作台先读取项目 `.env`，然后优先读取密钥池文件，缺少池文件时读取单密钥文件。两条路径可用 `O2_KEYPOOL_FILE` 和 `O2_LIVE_ENV` 覆盖。演示模式可运行 `./scripts/run_demo.sh`。两种脚本默认监听 `127.0.0.1:8502`，可用 `O2_PORT` 或 Streamlit 的 `--server.port` 参数修改端口。[全新环境部署](../docs/PORTING.md)
+按部署指南设置单密钥或密钥池，从项目根目录运行 `./scripts/run_live.sh`。已经配置密钥池时，可按下方「API 池」更新槽位。[密钥配置](../docs/PORTING.md#密钥配置)
 
 打开侧栏「怎么用 / 名词解释」，点「运行连通自检」，确认审核端点可达、模型已回应。页面显示审核模型、密钥掩码和单次往返耗时。
 
-| 环境变量 | 默认值 | 用途 |
-| --- | --- | --- |
-| `O2_AUDIT_MODEL` | `qwen3.7-flash` | 工作台实时审核模型。可用网关部署名，例如 `qwen37-flash-public-gr6w9dky`。 |
-| `O2_OCR_MODEL` | `qwen3.5-ocr` | Agent 的 OCR 模型。工作台当前实时审核走原图路径，自检使用审核端点。 |
-| `OPENAI_BASE_URL` | `https://maas.qianwenaiapi.com/compatible-mode/v1` | 审核模型的网关地址。 |
-| `QWEN_OCR_BASE_URL` | `https://maas.qianwenaiapi.com/api/v1` | Agent 的 OCR 网关地址。 |
+[模型和网关配置](../docs/PORTING.md#环境变量参考)
 
 更换模型名或网关地址后，用新环境重启工作台。已冻结的结构化规则产物如果提示运行代码依赖不同，使用当前代码重新构建后再提交推理。
 
@@ -92,8 +71,8 @@ O2_KEYPOOL_ENABLED=1 python scripts/verify_live.py
 ## 验证与待定
 
 ```bash
-conda run -n base python -m unittest discover -s audit_product/tests
-conda run -n base python -m unittest discover -s tests
+python -m unittest discover -s audit_product/tests
+python -m unittest discover -s tests
 ```
 
-真实千问网关和付费成本、正式端口、传递依赖锁定、独立进程监督和遗留目录清理仍待验证或确定。开发集的 99 张 PNG 用 Pillow 11.1.0 渲染。PDF 页预览与 Agent `annotate` 尚待接入。验收逐项证据见[第二批验收报告](第二批验收报告.md)。
+真实千问网关和付费成本、正式端口和独立进程监督仍待验证或确定。开发集的 99 张 PNG 用 Pillow 11.1.0 渲染。PDF 页预览与 Agent `annotate` 尚待接入。验收逐项证据见 [工作台验收记录](../docs/验收记录.md)。
