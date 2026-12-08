@@ -10,6 +10,7 @@ from threading import Barrier
 from unittest.mock import patch
 
 from audit_product.storage import ProductStore, UnitSpec, initialize_schema, open_database
+from audit_product.tests.support import enter
 
 
 SHA_A = "a" * 64
@@ -19,9 +20,9 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class StorageTest(unittest.TestCase):
     def setUp(self):
-        temporary = self.enterContext(tempfile.TemporaryDirectory())
+        temporary = enter(self, tempfile.TemporaryDirectory())
         self.db = Path(temporary) / "product.sqlite"
-        self.connection = self.enterContext(open_database(self.db))
+        self.connection = enter(self, open_database(self.db))
         self.schema_version = initialize_schema(self.connection)
         self.store = ProductStore(self.connection)
 

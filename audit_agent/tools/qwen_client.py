@@ -112,7 +112,8 @@ class QwenClient:
                 failures.add(code)
             finally:
                 self.key_pool.release(lease, rate_limited=code in RATE_LIMIT_CODES,
-                                      http_429=code == "http_429", succeeded=succeeded)
+                                      http_429=code == "http_429", succeeded=succeeded,
+                                      auth_failed=code == "http_401")
 
         if failures:
             raise APIRequestError("api_pool_rate_limited" if failures & RATE_LIMIT_CODES else "api_keys_invalid")
@@ -140,11 +141,17 @@ class QwenClient:
         except HTTPError as error:
             event["endpoint_reached"] = True
             code = f"http_{error.code}"
-            with error:
+            try:
                 if classify and code not in RATE_LIMIT_CODES | AUTH_CODES:
                     try:
                         code = _gateway_error(json.loads(error.read(8192))) or code
                     except (AttributeError, OSError, ValueError, HTTPException):
+                        pass
+            finally:
+                if getattr(error, "fp", None) is not None:
+                    try:
+                        error.close()
+                    except (AttributeError, OSError, KeyError):
                         pass
             event["error"] = code
             raise APIRequestError(code) from None

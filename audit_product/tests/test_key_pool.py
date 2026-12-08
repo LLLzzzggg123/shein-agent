@@ -16,6 +16,7 @@ from audit_agent.io.usage_report import UsageMeter
 from audit_agent.tools.key_pool import KeyPool, configured_pool
 from audit_agent.tools.qwen_client import QwenClient
 from scripts.verify_live import main as verify_live
+from audit_product.tests.support import enter
 
 
 KEYS = ("one-test-key", "two-test-key", "three-test-key")
@@ -73,9 +74,9 @@ class MockGateway:
 
 class KeyPoolTest(unittest.TestCase):
     def setUp(self):
-        home = Path(self.enterContext(TemporaryDirectory()))
-        self.enterContext(patch.multiple("audit_agent.tools.key_pool", _pool=KeyPool(), _source=None))
-        self.enterContext(patch.dict(os.environ, {
+        home = Path(enter(self, TemporaryDirectory()))
+        enter(self, patch.multiple("audit_agent.tools.key_pool", _pool=KeyPool(), _source=None))
+        enter(self, patch.dict(os.environ, {
             "HOME": str(home), "O2_KEY_CONCURRENCY": "2", "O2_KEY_QUEUE_TIMEOUT": "3",
         }, clear=True))
         self.path = home / ".o2_keypool.env"
@@ -86,7 +87,7 @@ class KeyPoolTest(unittest.TestCase):
                              + "# OPENAI_API_KEY_8=待填写\n", encoding="utf-8")
 
     def client(self, gateway):
-        base = self.enterContext(gateway.serve())
+        base = enter(self, gateway.serve())
         os.environ["OPENAI_BASE_URL"] = base
         return QwenClient("", self.events, key_pool=configured_pool())
 
@@ -163,6 +164,36 @@ class KeyPoolTest(unittest.TestCase):
         self.assertNotIn("PRIVATE", str(raised.exception) + json.dumps(self.events))
         for key in KEYS:
             self.assertNotIn(key, str(raised.exception) + json.dumps(self.events))
+
+    def test_auth_failure_quarantines_slot_until_reload(self):
+        self.write_keys(*KEYS)
+        gateway = MockGateway(lambda key: (401, {"message": key}) if key == KEYS[0] else (200, REPLY))
+        client = self.client(gateway)
+        self.assertEqual(self.chat(client), "OK")
+        self.assertEqual(gateway.calls[KEYS[0]], 1)
+        self.assertIsNone(client.key_pool.snapshot().slots[0].mask)
+        self.assertEqual(self.chat(client), "OK")
+        self.assertEqual(gateway.calls[KEYS[0]], 1)
+        self.assertGreaterEqual(gateway.calls[KEYS[1]] + gateway.calls[KEYS[2]], 2)
+
+    def test_model_permission_error_keeps_slot_available_for_other_calls(self):
+        self.write_keys(*KEYS[:2])
+        deny_first = True
+
+        def respond(key):
+            if deny_first and key == KEYS[0]:
+                return 403, {"message": "fixture model permission"}
+            return 200, REPLY
+
+        gateway = MockGateway(respond)
+        client = self.client(gateway)
+        self.assertEqual(client.chat("ping", model="mock-ocr", uid="ocr", stage="audit"), "OK")
+        self.assertEqual([event["key_slot"]["number"] for event in self.events], [1, 2])
+        self.assertIsNotNone(client.key_pool.snapshot().slots[0].mask)
+
+        deny_first = False
+        self.assertEqual(client.chat("ping", model="mock-flash", uid="flash", stage="audit"), "OK")
+        self.assertEqual(self.events[-1]["key_slot"]["number"], 1)
 
     def test_missing_pool_uses_legacy_key_without_rotation_or_cooldown(self):
         os.environ.update(OPENAI_API_KEY=KEYS[0], O2_KEYPOOL_ENABLED="1")

@@ -6,14 +6,15 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from audit_agent.cli import DEFAULT_PROTOCOL_DIR
+from audit_agent.config import pack_root, protocol_directory
 from audit_agent.contracts.official_protocol import load_official_tool
 
 from audit_product.storage import ProductStore, open_database
 
 
 WORKSPACE = Path(__file__).resolve().parents[2]
-OFFICIAL_RULES = WORKSPACE / "01_规则包" / "进阶规则60条.jsonl"
+PACK = pack_root()
+OFFICIAL_RULES = PACK / "01_规则包" / "进阶规则60条.jsonl"
 BASE_RULES = OFFICIAL_RULES.with_name("基础规则版本.jsonl")
 
 
@@ -21,7 +22,7 @@ class RuleService:
     def __init__(self, db):
         self.db = db
         self.root = db.parent
-        self.contracts = load_official_tool(DEFAULT_PROTOCOL_DIR, "contracts")
+        self.contracts = load_official_tool(protocol_directory(), "contracts")
 
     def import_official(self):
         return self.import_bytes(OFFICIAL_RULES.name, self.contracts.regular_bytes(OFFICIAL_RULES))

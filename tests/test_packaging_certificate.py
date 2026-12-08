@@ -12,6 +12,7 @@ from copy import deepcopy
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+from audit_agent.config import pack_root
 from audit_agent.io.rule_artifacts import build_policy, compile_plans, read_artifact, write_artifact
 from audit_agent.cli import main
 from audit_agent.business_rules.evidence_schema import B001Evidence, decode_b001_evidence
@@ -21,8 +22,9 @@ from audit_agent.business_rules.packaging_certificate import decide_b001
 
 
 ROOT = Path(__file__).resolve().parent.parent
-TOOLS = ROOT / "02_协议与评分" / "校验工具"
-DEMO = ROOT / "04_最小对接样例"
+PACK = pack_root()
+TOOLS = PACK / "02_协议与评分" / "校验工具"
+DEMO = PACK / "04_最小对接样例"
 CONTRACTS = load_official_tool(TOOLS, "contracts")
 DIGEST = load_official_tool(TOOLS, "artifact_hash").path_digest
 RULES = CONTRACTS.read_rows(DEMO / "rules.jsonl", False)

@@ -24,12 +24,13 @@ from audit_product.services.snapshots import atomic_json
 from audit_product.services.versions import VersionService
 from audit_product.storage import ProductStore, open_database
 from audit_product.views.material import mark_regions
+from audit_product.tests.support import enter
 
 
 class ExtendedWorkbenchTest(unittest.TestCase):
     def setUp(self):
-        self.enterContext(patch.dict(os.environ, {"OPENAI_API_KEY": ""}))
-        root = Path(self.enterContext(TemporaryDirectory()))
+        enter(self, patch.dict(os.environ, {"OPENAI_API_KEY": ""}))
+        root = Path(enter(self, TemporaryDirectory()))
         self.runs = RunService(root / "product.sqlite")
         self.runs.initialize()
         self.rules = RuleService(self.runs.db)

@@ -11,7 +11,11 @@ workspace = str(Path(__file__).resolve().parents[1])
 if workspace not in sys.path:
     sys.path.insert(0, workspace)
 
-from audit_agent.config import audit_model
+from audit_agent.config import audit_model, load_env_file
+
+# Load paths before the service modules resolve the official pack.
+load_env_file(Path(workspace) / ".env")
+
 from audit_agent.tools.key_pool import configured_pool
 from audit_product.jobs.executor import BatchExecutor
 from audit_product.pages import build, evaluations, help, review, rules, versions

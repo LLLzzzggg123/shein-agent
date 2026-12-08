@@ -8,8 +8,8 @@ from hashlib import sha256
 from threading import Thread
 from uuid import uuid4
 
-from audit_agent.cli import DEFAULT_PROTOCOL_DIR, make_tools
-from audit_agent.config import audit_model
+from audit_agent.cli import make_tools
+from audit_agent.config import audit_model, pack_root, protocol_directory
 from audit_agent.contracts.official_protocol import load_official_tool, write_json, write_rows
 from audit_agent.io.rule_artifacts import read_artifact
 from audit_agent.io.usage_report import usage_paths
@@ -24,8 +24,9 @@ from audit_product.storage import ProductStore, UnitSpec, initialize_schema, ope
 RULE_ID = "R005"
 RULE_VERSION = "3.0"
 AUDIT_UNIT = "uad647940352aa145a21fec18265ee486"
-SAMPLE_INPUT = WORKSPACE / "03_公开开发集" / "inputs" / "audit_inputs.jsonl"
-BUILD_CONFIG = WORKSPACE / "04_最小对接样例" / "config.json"
+PACK = pack_root()
+SAMPLE_INPUT = PACK / "03_公开开发集" / "inputs" / "audit_inputs.jsonl"
+BUILD_CONFIG = PACK / "04_最小对接样例" / "config.json"
 DEMO_DIR = WORKSPACE / "audit_product" / "demo_data" / "official" / "current"
 LOGGER = logging.getLogger(__name__)
 
@@ -56,8 +57,8 @@ class RunService:
     def __init__(self, db):
         self.db = db
         self.root = db.parent
-        self.contracts = load_official_tool(DEFAULT_PROTOCOL_DIR, "contracts")
-        self.path_digest = load_official_tool(DEFAULT_PROTOCOL_DIR, "artifact_hash").path_digest
+        self.contracts = load_official_tool(protocol_directory(), "contracts")
+        self.path_digest = load_official_tool(protocol_directory(), "artifact_hash").path_digest
 
     @property
     def mode(self):
@@ -132,8 +133,9 @@ class RunService:
         config_path.write_bytes(self.contracts.regular_bytes(BUILD_CONFIG))
         for material in task["materials"]:
             relative = material["relative_path"]
-            source = SAMPLE_INPUT.parent / relative
-            if not source.resolve().is_relative_to(SAMPLE_INPUT.parent):
+            root = SAMPLE_INPUT.parent.resolve()
+            source = (root / relative).resolve()
+            if not source.is_relative_to(root):
                 raise ValueError("公开样例的材料路径越界")
             destination = folder / relative
             destination.parent.mkdir(parents=True, exist_ok=True)

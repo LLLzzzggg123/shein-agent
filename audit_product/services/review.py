@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-from audit_agent.cli import DEFAULT_PROTOCOL_DIR
+from audit_agent.config import protocol_directory
 from audit_agent.contracts.official_protocol import write_json, write_rows
 from audit_agent.evaluation.runner import run_plugin
 
@@ -199,5 +199,5 @@ class ReviewService:
         plugin = next(plugin for plugin in EvaluationService(self.batches).plugins() if plugin.plugin_id == "quality")
         if not plugin.enabled:
             return None
-        report = run_plugin(plugin, tasks, predictions, refs, protocol_dir=DEFAULT_PROTOCOL_DIR)
+        report = run_plugin(plugin, tasks, predictions, refs, protocol_dir=protocol_directory())
         return report["metrics"] if not report["errors"] else None
