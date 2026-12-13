@@ -1,35 +1,28 @@
 # SHEIN O2 商品审核 Agent
 
 SHEIN AI 创新挑战赛 O2「AI 商品审核官」参赛项目：给定商品申报、图片材料和规则版本，Agent 输出审核结论、适用性、理由及可定位到材料页码的证据。官方规则共 61 个业务规则编号、62 个版本（B001 3.0/3.1 与 R001–R060），默认路线由模型读原图提取证据、本地规则函数判定。项目包含 Python 审核 Agent（`audit_agent/`）和 Streamlit 工作台（`audit_product/`）。[赛事官网](https://careers.shein.cn/ai-challenge)
-商品申报 + 包装图片 + 证明文件 + 业务规则
-                     │
-                     ▼
-            规则构建与版本管理层
-        SOP / Policy / SHA-256 / Artifact
-                     │
-                     ▼
-              Agent 工作流编排层
-        规则路由 / Agent 注册 / 上下文管理
-                     │
-            ┌────────┴────────┐
-            ▼                 ▼
-       结构化审核路线       直接审核路线
-       （默认路线）         （可配置）
-            │                 │
-       VLM 证据提取       规则解读与缓存
-            │                 │
-       证据 Schema        OCR / 原图审核
-       校验与重试          原图回退
-            │                 │
-       确定性规则引擎         │
-            └────────┬────────┘
-                     ▼
-               审核结果与证据链
-         结论 / 适用性 / 理由 / 材料页码
-                     │
-                     ▼
-             评估、复核与版本管理
-        Quality / Evidence / Gate / Rollback
+## 总体路线
+Python 审核 Agent（`audit_agent/`）和 Streamlit 工作台（`audit_product/`）。[赛事官网](https://careers.shein.cn/ai-challenge)
+
+## 总体路线
+```mermaid
+flowchart TD
+    A[商品申报 + 包装图片 + 证明文件 + 业务规则] --> B[规则构建与版本管理层<br/>SOP / Policy / SHA-256 / Artifact]
+    B --> C[Agent 工作流编排层<br/>规则路由 / Agent 注册 / 上下文管理]
+    C --> D[结构化审核路线<br/>（默认路线）]
+    C --> E[直接审核路线<br/>（可配置）]
+
+    D --> D1[VLM 证据提取]
+    D1 --> D2[证据 Schema<br/>校验与重试]
+    D2 --> F[确定性规则引擎]
+
+    E --> E1[规则解读与缓存]
+    E1 --> E2[OCR / 原图审核<br/>原图回退]
+    E2 --> F
+
+    F --> G[审核结果与证据链<br/>结论 / 适用性 / 理由 / 材料页码]
+    G --> H[评估、复核与版本管理<br/>Quality / Evidence / Gate / Rollback]
+
 ## 目录结构
 
 ```text
